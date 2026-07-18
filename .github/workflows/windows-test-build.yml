@@ -1,0 +1,112 @@
+name: Windows Test Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Windows x64 packages
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.12.3
+          run_install: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: windows-x64-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: windows-x64-pnpm-
+
+      - name: Cache Cargo registry and build
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-x64-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-x64-cargo-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript type check
+        run: pnpm typecheck
+
+      - name: Build MSI
+        shell: pwsh
+        run: >-
+          pnpm tauri build
+          --bundles msi
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          --ci
+
+      - name: Prepare test artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $artifactDir = 'artifacts'
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+
+          $msi = Get-ChildItem -Path 'src-tauri/target/release/bundle/msi' -Filter '*.msi' -Recurse |
+            Select-Object -First 1
+          if ($null -eq $msi) {
+            throw 'Windows x64 MSI was not generated'
+          }
+          Copy-Item $msi.FullName (Join-Path $artifactDir 'CC-Switch-Windows-x64.msi')
+
+          $exePath = 'src-tauri/target/release/cc-switch.exe'
+          if (-not (Test-Path $exePath)) {
+            throw 'Windows x64 executable was not generated'
+          }
+
+          $portableDir = Join-Path $artifactDir 'CC-Switch-Portable'
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          Copy-Item $exePath $portableDir
+          @(
+            '# CC Switch portable build marker'
+            'portable=true'
+          ) | Set-Content -Path (Join-Path $portableDir 'portable.ini') -Encoding utf8
+
+          Compress-Archive `
+            -Path "$portableDir/*" `
+            -DestinationPath (Join-Path $artifactDir 'CC-Switch-Windows-x64-Portable.zip') `
+            -Force
+          Remove-Item -Path $portableDir -Recurse -Force
+
+      - name: Upload Windows test packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: cc-switch-windows-x64-${{ github.run_number }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 7
