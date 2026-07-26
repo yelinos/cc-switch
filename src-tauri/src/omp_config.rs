@@ -44,11 +44,7 @@ fn expand_home(home: &Path, value: std::ffi::OsString) -> PathBuf {
     if let Ok(suffix) = path.strip_prefix("~/") {
         return home.join(suffix);
     }
-    if path.is_absolute() {
-        path
-    } else {
-        path
-    }
+    path
 }
 
 fn resolve_agent_override(home: &Path, value: std::ffi::OsString) -> PathBuf {
