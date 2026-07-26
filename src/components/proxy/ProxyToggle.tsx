@@ -10,11 +10,11 @@ import { Switch } from "@/components/ui/switch";
 import { useProxyStatus } from "@/hooks/useProxyStatus";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import type { AppId } from "@/lib/api";
+import type { LocalProxyAppId } from "@/types/proxy";
 
 interface ProxyToggleProps {
   className?: string;
-  activeApp: AppId;
+  activeApp: LocalProxyAppId;
 }
 
 export function ProxyToggle({ className, activeApp }: ProxyToggleProps) {

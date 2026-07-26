@@ -765,6 +765,8 @@
     "openclawConfigDirDescription": "OpenClaw の設定ディレクトリ（openclaw.json）を上書きします。",
     "hermesConfigDir": "Hermes 設定ディレクトリ",
     "hermesConfigDirDescription": "Hermes の設定ディレクトリ（config.yaml）を上書きします。",
+    "piConfigDir": "Pi 設定ディレクトリ",
+    "ompConfigDir": "Oh My Pi 設定ディレクトリ",
     "browsePlaceholderClaude": "例: /home/<your-username>/.claude",
     "browsePlaceholderCodex": "例: /home/<your-username>/.codex",
     "browsePlaceholderGemini": "例: /home/<your-username>/.gemini",
@@ -882,7 +884,9 @@
     "grokbuild": "Grok Build",
     "opencode": "OpenCode",
     "openclaw": "OpenClaw",
-    "hermes": "Hermes"
+    "hermes": "Hermes",
+    "pi": "Pi",
+    "omp": "Oh My Pi"
   },
   "grokBuild": {
     "apiBackend": "API Backend",
@@ -1472,7 +1476,10 @@
       "claude": "Claude Code",
       "codex": "Codex",
       "gemini": "Gemini",
-      "opencode": "OpenCode"
+      "grokbuild": "Grok Build",
+      "opencode": "OpenCode",
+      "pi": "Pi",
+      "omp": "Oh My Pi"
     },
     "rawInputLabel": "原始",
     "dataSources": "データソース",
@@ -1482,7 +1489,9 @@
       "codex_db": "Codex DB",
       "codex_session": "Codex セッション",
       "gemini_session": "Gemini セッション",
-      "opencode_session": "OpenCode セッション"
+      "opencode_session": "OpenCode セッション",
+      "pi_session": "Pi セッション",
+      "omp_session": "Oh My Pi セッション"
     },
     "sessionSync": {
       "trigger": "セッションログを同期",

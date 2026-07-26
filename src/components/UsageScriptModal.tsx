@@ -278,7 +278,7 @@ const UsageScriptModal: React.FC<UsageScriptModalProps> = ({
             apiKey: (config as any).api_key,
             baseUrl: (config as any).base_url,
           };
-        } else if (appId === "openclaw") {
+        } else if (appId === "openclaw" || appId === "pi" || appId === "omp") {
           // OpenClaw: settingsConfig 顶层扁平（camelCase，对应 openclaw.json）
           return {
             apiKey: (config as any).apiKey,

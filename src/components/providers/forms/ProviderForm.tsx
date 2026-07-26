@@ -270,6 +270,8 @@ function ProviderFormFull({
 
   const { t } = useTranslation();
   const isEditMode = Boolean(initialData);
+  const isPiFamily = appId === "openclaw" || appId === "pi" || appId === "omp";
+  const isPiAgentFamily = appId === "pi" || appId === "omp";
   const queryClient = useQueryClient();
   const { data: settingsData } = useSettingsQuery();
   const showCommonConfigNotice =
@@ -393,7 +395,9 @@ function ProviderFormFull({
                 ? OPENCLAW_DEFAULT_CONFIG
                 : appId === "hermes"
                   ? HERMES_DEFAULT_CONFIG
-                  : CLAUDE_DEFAULT_CONFIG,
+                  : appId === "pi" || appId === "omp"
+                    ? OPENCLAW_DEFAULT_CONFIG
+                    : CLAUDE_DEFAULT_CONFIG,
       icon: initialData?.icon ?? "",
       iconColor: initialData?.iconColor ?? "",
     }),
@@ -685,9 +689,9 @@ function ProviderFormFull({
         id: `opencode-${index}`,
         preset,
       }));
-    } else if (appId === "openclaw") {
+    } else if (isPiFamily) {
       return openclawProviderPresets.map<PresetEntry>((preset, index) => ({
-        id: `openclaw-${index}`,
+        id: `${appId}-${index}`,
         preset,
       }));
     } else if (appId === "hermes") {
@@ -702,7 +706,7 @@ function ProviderFormFull({
         id: `claude-${index}`,
         preset,
       }));
-  }, [appId]);
+  }, [appId, isPiFamily]);
 
   const {
     templateValues,
@@ -733,6 +737,27 @@ function ProviderFormFull({
       appId === "claude" ? initialData?.meta?.commonConfigEnabled : undefined,
     selectedPresetId: selectedPresetId ?? undefined,
     enabled: appId === "claude",
+  });
+
+  const {
+    useCommonConfig: usePiFamilyCommonConfig,
+    commonConfigSnippet: piFamilyCommonConfigSnippet,
+    commonConfigError: piFamilyCommonConfigError,
+    handleCommonConfigToggle: handlePiFamilyCommonConfigToggle,
+    handleCommonConfigSnippetChange: handlePiFamilyCommonConfigSnippetChange,
+    isExtracting: isPiFamilyExtracting,
+    handleExtract: handlePiFamilyExtract,
+  } = useCommonConfigSnippet({
+    settingsConfig: form.getValues("settingsConfig"),
+    onConfigChange: handleSettingsConfigChange,
+    initialData: isPiAgentFamily ? initialData : undefined,
+    initialEnabled: isPiAgentFamily
+      ? initialData?.meta?.commonConfigEnabled
+      : undefined,
+    selectedPresetId: selectedPresetId ?? undefined,
+    enabled: isPiAgentFamily,
+    appType: appId === "pi" ? "pi" : "omp",
+    defaultSnippet: "{}",
   });
 
   const {
@@ -913,7 +938,7 @@ function ProviderFormFull({
       );
     }
 
-    if (appId === "openclaw") {
+    if (isPiFamily) {
       return Array.from(
         new Set(
           [
@@ -941,6 +966,7 @@ function ProviderFormFull({
     hermesForm.existingHermesKeys,
     hermesLiveProviderIds,
     isAnyOmoCategory,
+    isPiFamily,
     openclawForm.existingOpenclawKeys,
     openclawLiveProviderIds,
     opencodeLiveProviderIds,
@@ -952,8 +978,8 @@ function ProviderFormFull({
     if (appId === "opencode" && !isAnyOmoCategory) {
       return isOpencodeLiveProviderIdsLoading;
     }
-    if (appId === "openclaw") {
-      return isOpenclawLiveProviderIdsLoading;
+    if (isPiFamily) {
+      return appId === "openclaw" && isOpenclawLiveProviderIdsLoading;
     }
     if (appId === "hermes") {
       return isHermesLiveProviderIdsLoading;
@@ -963,6 +989,7 @@ function ProviderFormFull({
     appId,
     isAnyOmoCategory,
     isEditMode,
+    isPiFamily,
     isHermesLiveProviderIdsLoading,
     isOpenclawLiveProviderIdsLoading,
     isOpencodeLiveProviderIdsLoading,
@@ -973,8 +1000,10 @@ function ProviderFormFull({
     if (appId === "opencode" && !isAnyOmoCategory) {
       return opencodeLiveProviderIds.includes(providerId);
     }
-    if (appId === "openclaw") {
-      return openclawLiveProviderIds.includes(providerId);
+    if (isPiFamily) {
+      return appId === "openclaw"
+        ? openclawLiveProviderIds.includes(providerId)
+        : true;
     }
     if (appId === "hermes") {
       return hermesLiveProviderIds.includes(providerId);
@@ -1086,7 +1115,7 @@ function ProviderFormFull({
       }
     }
 
-    if (appId === "openclaw") {
+    if (isPiFamily) {
       if (!openclawForm.openclawProviderKey.trim()) {
         toast.error(t("openclaw.providerKeyRequired"));
         return;
@@ -1378,7 +1407,7 @@ function ProviderFormFull({
       } else {
         payload.providerKey = opencodeForm.opencodeProviderKey;
       }
-    } else if (appId === "openclaw") {
+    } else if (isPiFamily) {
       payload.providerKey = openclawForm.openclawProviderKey;
     } else if (appId === "hermes") {
       payload.providerKey = hermesForm.hermesProviderKey;
@@ -1466,7 +1495,9 @@ function ProviderFormFull({
             ? useCodexCommonConfigFlag
             : appId === "gemini"
               ? useGeminiCommonConfigFlag
-              : undefined,
+              : isPiAgentFamily
+                ? usePiFamilyCommonConfig
+                : undefined,
       endpointAutoSelect,
       claudeDesktopMode: undefined,
       // 保存 providerType（用于识别 Copilot / Codex OAuth 等特殊供应商）
@@ -1628,7 +1659,7 @@ function ProviderFormFull({
     isPartner: isOpenclawPartner,
     partnerPromotionKey: openclawPartnerPromotionKey,
   } = useApiKeyLink({
-    appId: "openclaw",
+    appId: isPiFamily ? appId : "openclaw",
     category,
     selectedPresetId,
     presetEntries,
@@ -1683,7 +1714,7 @@ function ProviderFormFull({
         omoDraft.resetOmoDraftState();
       }
       // OpenClaw 自定义模式：重置为空配置
-      if (appId === "openclaw") {
+      if (isPiFamily) {
         openclawForm.resetOpenclawState();
       }
       if (appId === "hermes") {
@@ -1774,7 +1805,7 @@ function ProviderFormFull({
     }
 
     // OpenClaw preset handling
-    if (appId === "openclaw") {
+    if (isPiFamily) {
       const preset = entry.preset as OpenClawProviderPreset;
       const config = preset.settingsConfig;
 
@@ -1784,7 +1815,8 @@ function ProviderFormFull({
         category: preset.category,
         isPartner: preset.isPartner,
         partnerPromotionKey: preset.partnerPromotionKey,
-        suggestedDefaults: preset.suggestedDefaults,
+        suggestedDefaults:
+          appId === "openclaw" ? preset.suggestedDefaults : undefined,
       });
 
       openclawForm.resetOpenclawState(config);
@@ -1942,10 +1974,14 @@ function ProviderFormFull({
                       </p>
                     )}
                 </div>
-              ) : appId === "openclaw" ? (
+              ) : isPiFamily ? (
                 <div className="space-y-2">
                   <Label htmlFor="openclaw-key">
-                    {t("openclaw.providerKey")}
+                    {appId === "pi"
+                      ? "Pi Provider Key"
+                      : appId === "omp"
+                        ? "Oh My Pi Provider Key"
+                        : t("openclaw.providerKey")}
                     <span className="text-destructive ml-1">*</span>
                   </Label>
                   <Input
@@ -1956,7 +1992,7 @@ function ProviderFormFull({
                         e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
                       )
                     }
-                    placeholder={t("openclaw.providerKeyPlaceholder")}
+                    placeholder="my-provider"
                     disabled={
                       isProviderKeyLocked || isProviderKeyLockStateLoading
                     }
@@ -2290,7 +2326,7 @@ function ProviderFormFull({
             )}
 
           {/* OpenClaw 专属字段 */}
-          {appId === "openclaw" && (
+          {isPiFamily && (
             <OpenClawFormFields
               baseUrl={openclawForm.openclawBaseUrl}
               onBaseUrlChange={openclawForm.handleOpenclawBaseUrlChange}
@@ -2303,6 +2339,78 @@ function ProviderFormFull({
               partnerPromotionKey={openclawPartnerPromotionKey}
               api={openclawForm.openclawApi}
               onApiChange={openclawForm.handleOpenclawApiChange}
+              protocols={
+                appId === "pi"
+                  ? [
+                      {
+                        value: "openai-completions",
+                        label: "OpenAI Completions",
+                      },
+                      { value: "openai-responses", label: "OpenAI Responses" },
+                      {
+                        value: "openai-codex-responses",
+                        label: "OpenAI Codex Responses",
+                      },
+                      {
+                        value: "azure-openai-responses",
+                        label: "Azure OpenAI Responses",
+                      },
+                      {
+                        value: "anthropic-messages",
+                        label: "Anthropic Messages",
+                      },
+                      {
+                        value: "bedrock-converse-stream",
+                        label: "Amazon Bedrock Converse",
+                      },
+                      {
+                        value: "mistral-conversations",
+                        label: "Mistral Conversations",
+                      },
+                      {
+                        value: "google-generative-ai",
+                        label: "Google Generative AI",
+                      },
+                      { value: "google-vertex", label: "Google Vertex AI" },
+                    ]
+                  : appId === "omp"
+                    ? [
+                        {
+                          value: "openai-completions",
+                          label: "OpenAI Completions",
+                        },
+                        {
+                          value: "openai-responses",
+                          label: "OpenAI Responses",
+                        },
+                        {
+                          value: "openai-codex-responses",
+                          label: "OpenAI Codex Responses",
+                        },
+                        {
+                          value: "azure-openai-responses",
+                          label: "Azure OpenAI Responses",
+                        },
+                        {
+                          value: "anthropic-messages",
+                          label: "Anthropic Messages",
+                        },
+                        {
+                          value: "bedrock-converse-stream",
+                          label: "Amazon Bedrock Converse",
+                        },
+                        {
+                          value: "google-generative-ai",
+                          label: "Google Generative AI",
+                        },
+                        {
+                          value: "google-gemini-cli",
+                          label: "Google Gemini CLI",
+                        },
+                        { value: "google-vertex", label: "Google Vertex AI" },
+                      ]
+                    : undefined
+              }
               models={openclawForm.openclawModels}
               onModelsChange={openclawForm.handleOpenclawModelsChange}
               userAgent={openclawForm.openclawUserAgent}
@@ -2419,6 +2527,32 @@ function ProviderFormFull({
                   darkMode={isDarkMode}
                 />
               </div>
+              {settingsConfigErrorField}
+            </>
+          ) : isPiAgentFamily ? (
+            <>
+              <CommonConfigEditor
+                value={form.getValues("settingsConfig")}
+                onChange={(value) => form.setValue("settingsConfig", value)}
+                useCommonConfig={usePiFamilyCommonConfig}
+                onCommonConfigToggle={handlePiFamilyCommonConfigToggle}
+                commonConfigSnippet={piFamilyCommonConfigSnippet}
+                onCommonConfigSnippetChange={
+                  handlePiFamilyCommonConfigSnippetChange
+                }
+                commonConfigError={piFamilyCommonConfigError}
+                onEditClick={() => setIsCommonConfigModalOpen(true)}
+                isModalOpen={isCommonConfigModalOpen}
+                onModalClose={() => setIsCommonConfigModalOpen(false)}
+                onExtract={handlePiFamilyExtract}
+                isExtracting={isPiFamilyExtracting}
+                showClaudeQuickSettings={false}
+                placeholder={`{
+  "headers": {
+    "X-Client": "cc-switch"
+  }
+}`}
+              />
               {settingsConfigErrorField}
             </>
           ) : appId === "openclaw" || appId === "hermes" ? (

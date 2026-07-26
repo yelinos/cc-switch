@@ -186,6 +186,12 @@ pub(crate) fn provider_exists_in_live_config(
             .map(|providers| providers.contains_key(provider_id)),
         AppType::Hermes => crate::hermes_config::get_providers()
             .map(|providers| providers.contains_key(provider_id)),
+        AppType::Pi => {
+            crate::pi_config::get_providers().map(|providers| providers.contains_key(provider_id))
+        }
+        AppType::Omp => {
+            crate::omp_config::get_providers().map(|providers| providers.contains_key(provider_id))
+        }
         _ => Ok(false),
     }
 }
@@ -523,6 +529,9 @@ fn settings_contain_common_config(app_type: &AppType, settings: &Value, snippet:
             }
             _ => false,
         },
+        AppType::Pi | AppType::Omp => serde_json::from_str::<Value>(snippet)
+            .ok()
+            .is_some_and(|source| json_is_subset(settings, &source)),
         AppType::GrokBuild
         | AppType::OpenCode
         | AppType::OpenClaw
@@ -597,6 +606,13 @@ pub(crate) fn remove_common_config_from_settings(
             }
             Ok(result)
         }
+        AppType::Pi | AppType::Omp => {
+            let source = serde_json::from_str::<Value>(trimmed)
+                .map_err(|e| AppError::Message(format!("Invalid Pi common config: {e}")))?;
+            let mut result = settings.clone();
+            json_deep_remove(&mut result, &source);
+            Ok(result)
+        }
         AppType::GrokBuild
         | AppType::OpenCode
         | AppType::OpenClaw
@@ -654,6 +670,13 @@ fn apply_common_config_to_settings(
             } else if let Some(obj) = result.as_object_mut() {
                 obj.insert("env".to_string(), source);
             }
+            Ok(result)
+        }
+        AppType::Pi | AppType::Omp => {
+            let source = serde_json::from_str::<Value>(trimmed)
+                .map_err(|e| AppError::Message(format!("Invalid Pi common config: {e}")))?;
+            let mut result = settings.clone();
+            json_deep_merge(&mut result, &source);
             Ok(result)
         }
         AppType::GrokBuild
@@ -1162,6 +1185,14 @@ pub(crate) fn write_live_snapshot(app_type: &AppType, provider: &Provider) -> Re
             crate::hermes_config::set_provider(&provider.id, provider.settings_config.clone())?;
             log::debug!("Hermes provider '{}' written to live config", provider.id);
         }
+        AppType::Pi => {
+            crate::pi_config::set_provider(&provider.id, provider.settings_config.clone())?;
+            log::debug!("Pi provider '{}' written to live config", provider.id);
+        }
+        AppType::Omp => {
+            crate::omp_config::set_provider(&provider.id, provider.settings_config.clone())?;
+            log::debug!("Oh My Pi provider '{}' written to live config", provider.id);
+        }
     }
     Ok(())
 }
@@ -1417,6 +1448,28 @@ pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
             let config = crate::hermes_config::yaml_to_json(&yaml_config)?;
             Ok(config)
         }
+        AppType::Pi => {
+            let path = crate::pi_config::get_pi_models_path();
+            if !path.exists() {
+                return Err(AppError::localized(
+                    "pi.config.missing",
+                    "Pi models.json 配置文件不存在",
+                    "Pi models.json configuration file not found",
+                ));
+            }
+            crate::pi_config::read_models_config()
+        }
+        AppType::Omp => {
+            let path = crate::omp_config::get_models_path();
+            if !path.exists() {
+                return Err(AppError::localized(
+                    "omp.config.missing",
+                    "Oh My Pi models.yml 配置文件不存在",
+                    "Oh My Pi models.yml configuration file not found",
+                ));
+            }
+            crate::omp_config::read_models_config()
+        }
     }
 }
 
@@ -1516,7 +1569,7 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
             })
         }
         // OpenCode, OpenClaw and Hermes use additive mode and are handled by early return above
-        AppType::OpenCode | AppType::OpenClaw | AppType::Hermes => {
+        AppType::OpenCode | AppType::OpenClaw | AppType::Hermes | AppType::Pi | AppType::Omp => {
             unreachable!("additive mode apps are handled by early return")
         }
     };
@@ -1927,6 +1980,97 @@ pub fn remove_hermes_provider_from_live(provider_id: &str) -> Result<(), AppErro
     hermes_config::remove_provider(provider_id)?;
     log::info!("Hermes provider '{provider_id}' removed from live config");
 
+    Ok(())
+}
+
+fn import_agent_providers_from_live(
+    state: &AppState,
+    app_id: &str,
+    providers: serde_json::Map<String, Value>,
+) -> Result<usize, AppError> {
+    let mut changed = 0;
+    let existing_ids = state.db.get_provider_ids(app_id)?;
+
+    for (id, config) in providers {
+        if id.trim().is_empty() {
+            continue;
+        }
+        if existing_ids.contains(&id) {
+            if let Some(mut existing) = state.db.get_provider_by_id(&id, app_id)? {
+                if existing.settings_config != config {
+                    existing.settings_config = config;
+                    state.db.save_provider(app_id, &existing)?;
+                    changed += 1;
+                }
+            }
+            continue;
+        }
+
+        let mut provider = Provider::with_id(id.clone(), id, config, None);
+        provider.meta = Some(crate::provider::ProviderMeta {
+            live_config_managed: Some(true),
+            ..Default::default()
+        });
+        state.db.save_provider(app_id, &provider)?;
+        changed += 1;
+    }
+    Ok(changed)
+}
+
+pub fn import_pi_providers_from_live(state: &AppState) -> Result<usize, AppError> {
+    let changed =
+        import_agent_providers_from_live(state, "pi", crate::pi_config::get_providers()?)?;
+    sync_agent_default_provider(
+        state,
+        AppType::Pi,
+        crate::pi_config::get_default_provider_id()?,
+    )?;
+    Ok(changed)
+}
+
+pub fn import_omp_providers_from_live(state: &AppState) -> Result<usize, AppError> {
+    let changed =
+        import_agent_providers_from_live(state, "omp", crate::omp_config::get_providers()?)?;
+    sync_agent_default_provider(
+        state,
+        AppType::Omp,
+        crate::omp_config::get_default_provider_id()?,
+    )?;
+    Ok(changed)
+}
+
+fn sync_agent_default_provider(
+    state: &AppState,
+    app_type: AppType,
+    provider_id: Option<String>,
+) -> Result<(), AppError> {
+    let Some(provider_id) = provider_id else {
+        return Ok(());
+    };
+    if state
+        .db
+        .get_provider_by_id(&provider_id, app_type.as_str())?
+        .is_none()
+    {
+        return Ok(());
+    }
+    crate::settings::set_current_provider(&app_type, Some(&provider_id))?;
+    state
+        .db
+        .set_current_provider(app_type.as_str(), &provider_id)
+}
+
+pub fn remove_pi_provider_from_live(provider_id: &str) -> Result<(), AppError> {
+    if crate::pi_config::get_pi_models_path().exists() {
+        crate::pi_config::remove_provider(provider_id)?;
+    }
+    Ok(())
+}
+
+pub fn remove_omp_provider_from_live(provider_id: &str) -> Result<(), AppError> {
+    if crate::omp_config::get_models_path().exists() {
+        crate::omp_config::remove_provider(provider_id)?;
+    }
     Ok(())
 }
 

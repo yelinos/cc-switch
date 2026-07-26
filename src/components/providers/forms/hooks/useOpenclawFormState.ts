@@ -58,8 +58,11 @@ export function useOpenclawFormState({
   onSettingsConfigChange,
   getSettingsConfig,
 }: UseOpenclawFormStateParams): OpenclawFormState {
+  const isPiFamily = appId === "openclaw" || appId === "pi" || appId === "omp";
   // Query existing providers for duplicate key checking
-  const { data: openclawProvidersData } = useProvidersQuery("openclaw");
+  const { data: openclawProvidersData } = useProvidersQuery(
+    isPiFamily ? appId : "openclaw",
+  );
   const existingOpenclawKeys = useMemo(() => {
     if (!openclawProvidersData?.providers) return [];
     return Object.keys(openclawProvidersData.providers).filter(
@@ -68,32 +71,32 @@ export function useOpenclawFormState({
   }, [openclawProvidersData?.providers, providerId]);
 
   const [openclawProviderKey, setOpenclawProviderKey] = useState<string>(() => {
-    if (appId !== "openclaw") return "";
+    if (!isPiFamily) return "";
     return providerId || "";
   });
 
   const [openclawBaseUrl, setOpenclawBaseUrl] = useState<string>(() => {
-    if (appId !== "openclaw") return "";
+    if (!isPiFamily) return "";
     return parseOpenclawField(initialData, "baseUrl", "");
   });
 
   const [openclawApiKey, setOpenclawApiKey] = useState<string>(() => {
-    if (appId !== "openclaw") return "";
+    if (!isPiFamily) return "";
     return parseOpenclawField(initialData, "apiKey", "");
   });
 
   const [openclawApi, setOpenclawApi] = useState<string>(() => {
-    if (appId !== "openclaw") return "openai-completions";
+    if (!isPiFamily) return "openai-completions";
     return parseOpenclawField(initialData, "api", "openai-completions");
   });
 
   const [openclawModels, setOpenclawModels] = useState<OpenClawModel[]>(() => {
-    if (appId !== "openclaw") return [];
+    if (!isPiFamily) return [];
     return parseOpenclawField<OpenClawModel[]>(initialData, "models", []);
   });
 
   const [openclawUserAgent, setOpenclawUserAgent] = useState<boolean>(() => {
-    if (appId !== "openclaw") return true;
+    if (!isPiFamily) return true;
     const headers = parseOpenclawField<Record<string, string>>(
       initialData,
       "headers",

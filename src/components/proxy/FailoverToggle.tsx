@@ -13,11 +13,11 @@ import {
 import { useProxyStatus } from "@/hooks/useProxyStatus";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import type { AppId } from "@/lib/api";
+import type { LocalProxyAppId } from "@/types/proxy";
 
 interface FailoverToggleProps {
   className?: string;
-  activeApp: AppId;
+  activeApp: LocalProxyAppId;
 }
 
 export function FailoverToggle({ className, activeApp }: FailoverToggleProps) {

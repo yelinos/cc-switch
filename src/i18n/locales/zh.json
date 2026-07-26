@@ -765,6 +765,8 @@
     "openclawConfigDirDescription": "覆盖 OpenClaw 配置目录 (openclaw.json)。",
     "hermesConfigDir": "Hermes 配置目录",
     "hermesConfigDirDescription": "覆盖 Hermes 配置目录 (config.yaml)。",
+    "piConfigDir": "Pi 配置目录",
+    "ompConfigDir": "Oh My Pi 配置目录",
     "browsePlaceholderClaude": "例如：/home/<你的用户名>/.claude",
     "browsePlaceholderCodex": "例如：/home/<你的用户名>/.codex",
     "browsePlaceholderGemini": "例如：/home/<你的用户名>/.gemini",
@@ -882,7 +884,9 @@
     "grokbuild": "Grok Build",
     "opencode": "OpenCode",
     "openclaw": "OpenClaw",
-    "hermes": "Hermes"
+    "hermes": "Hermes",
+    "pi": "Pi",
+    "omp": "Oh My Pi"
   },
   "grokBuild": {
     "apiBackend": "API Backend",
@@ -1472,7 +1476,10 @@
       "claude": "Claude Code",
       "codex": "Codex",
       "gemini": "Gemini",
-      "opencode": "OpenCode"
+      "grokbuild": "Grok Build",
+      "opencode": "OpenCode",
+      "pi": "Pi",
+      "omp": "Oh My Pi"
     },
     "rawInputLabel": "原始",
     "dataSources": "数据来源",
@@ -1482,7 +1489,9 @@
       "codex_db": "Codex 数据库",
       "codex_session": "Codex 会话日志",
       "gemini_session": "Gemini 会话日志",
-      "opencode_session": "OpenCode 会话日志"
+      "opencode_session": "OpenCode 会话日志",
+      "pi_session": "Pi 会话日志",
+      "omp_session": "Oh My Pi 会话日志"
     },
     "sessionSync": {
       "trigger": "同步会话日志",

@@ -26,6 +26,8 @@ export function UniversalProviderCard({
     provider.apps.claude ? "Claude" : null,
     provider.apps.codex ? "Codex" : null,
     provider.apps.gemini ? "Gemini" : null,
+    provider.apps.pi ? "Pi" : null,
+    provider.apps.omp ? "Oh My Pi" : null,
   ].filter((app): app is string => app !== null);
 
   return (

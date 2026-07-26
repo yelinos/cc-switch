@@ -765,6 +765,8 @@
     "openclawConfigDirDescription": "Override OpenClaw configuration directory (openclaw.json).",
     "hermesConfigDir": "Hermes Configuration Directory",
     "hermesConfigDirDescription": "Override Hermes configuration directory (config.yaml).",
+    "piConfigDir": "Pi Configuration Directory",
+    "ompConfigDir": "Oh My Pi Configuration Directory",
     "browsePlaceholderClaude": "e.g., /home/<your-username>/.claude",
     "browsePlaceholderCodex": "e.g., /home/<your-username>/.codex",
     "browsePlaceholderGemini": "e.g., /home/<your-username>/.gemini",
@@ -882,7 +884,9 @@
     "grokbuild": "Grok Build",
     "opencode": "OpenCode",
     "openclaw": "OpenClaw",
-    "hermes": "Hermes"
+    "hermes": "Hermes",
+    "pi": "Pi",
+    "omp": "Oh My Pi"
   },
   "grokBuild": {
     "apiBackend": "API backend",
@@ -1472,7 +1476,10 @@
       "claude": "Claude Code",
       "codex": "Codex",
       "gemini": "Gemini",
-      "opencode": "OpenCode"
+      "grokbuild": "Grok Build",
+      "opencode": "OpenCode",
+      "pi": "Pi",
+      "omp": "Oh My Pi"
     },
     "rawInputLabel": "Raw",
     "dataSources": "Data Sources",
@@ -1482,7 +1489,9 @@
       "codex_db": "Codex DB",
       "codex_session": "Codex Session",
       "gemini_session": "Gemini Session",
-      "opencode_session": "OpenCode Session"
+      "opencode_session": "OpenCode Session",
+      "pi_session": "Pi Session",
+      "omp_session": "Oh My Pi Session"
     },
     "sessionSync": {
       "trigger": "Sync session logs",

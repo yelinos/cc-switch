@@ -103,6 +103,15 @@ export function ProviderList({
     enabled: appId === "opencode",
   });
 
+  const { data: piFamilyLiveIds } = useQuery({
+    queryKey: [`${appId}LiveProviderIds`],
+    queryFn: () =>
+      appId === "pi"
+        ? providersApi.getPiLiveProviderIds()
+        : providersApi.getOmpLiveProviderIds(),
+    enabled: appId === "pi" || appId === "omp",
+  });
+
   // OpenClaw: 查询 live 配置中的供应商 ID 列表，用于判断 isInConfig
   const { data: openclawLiveIds } = useOpenClawLiveProviderIds(
     appId === "openclaw",
@@ -127,9 +136,12 @@ export function ProviderList({
       if (appId === "hermes") {
         return hermesLiveIds?.includes(providerId) ?? false;
       }
+      if (appId === "pi" || appId === "omp") {
+        return piFamilyLiveIds?.includes(providerId) ?? false;
+      }
       return true; // 其他应用始终返回 true
     },
-    [appId, opencodeLiveIds, openclawLiveIds, hermesLiveIds],
+    [appId, opencodeLiveIds, openclawLiveIds, hermesLiveIds, piFamilyLiveIds],
   );
 
   // OpenClaw: query default model to determine which provider is default
@@ -220,6 +232,14 @@ export function ProviderList({
       }
       if (appId === "hermes") {
         const count = await providersApi.importHermesFromLive();
+        return count > 0;
+      }
+      if (appId === "pi") {
+        const count = await providersApi.importPiFromLive();
+        return count > 0;
+      }
+      if (appId === "omp") {
+        const count = await providersApi.importOmpFromLive();
         return count > 0;
       }
       if (appId === "claude-desktop") {
@@ -429,7 +449,9 @@ export function ProviderList({
                 isDefaultModel={
                   appId === "hermes"
                     ? isHermesCurrent
-                    : isProviderDefaultModel(provider.id)
+                    : appId === "pi" || appId === "omp"
+                      ? provider.id === currentProviderId
+                      : isProviderDefaultModel(provider.id)
                 }
                 onSetAsDefault={
                   onSetAsDefault ? () => onSetAsDefault(provider) : undefined

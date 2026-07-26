@@ -138,6 +138,9 @@ impl ConfigService {
             AppType::Hermes => {
                 // Hermes uses additive mode, no live sync needed
             }
+            AppType::Pi | AppType::Omp => {
+                // Pi-family providers are managed directly in their models files.
+            }
         }
 
         Ok(())

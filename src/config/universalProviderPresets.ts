@@ -1,7 +1,7 @@
 /**
  * 统一供应商（Universal Provider）预设配置
  *
- * 统一供应商是跨应用共享的配置，修改后会自动同步到 Claude、Codex、Gemini 三个应用。
+ * 统一供应商是跨应用共享的配置，修改后可同步到 Claude、Codex、Gemini、Pi 和 Oh My Pi。
  * 适用于 NewAPI 等支持多种协议的 API 网关。
  */
 
@@ -53,6 +53,12 @@ const NEWAPI_DEFAULT_MODELS: UniversalProviderModels = {
   gemini: {
     model: "gemini-3.5-flash",
   },
+  pi: {
+    model: "claude-sonnet-4-6",
+  },
+  omp: {
+    model: "claude-sonnet-4-6",
+  },
 };
 
 /**
@@ -66,6 +72,8 @@ export const universalProviderPresets: UniversalProviderPreset[] = [
       claude: true,
       codex: true,
       gemini: true,
+      pi: true,
+      omp: true,
     },
     defaultModels: NEWAPI_DEFAULT_MODELS,
     websiteUrl: "https://www.newapi.pro",
@@ -81,6 +89,8 @@ export const universalProviderPresets: UniversalProviderPreset[] = [
       claude: true,
       codex: true,
       gemini: true,
+      pi: true,
+      omp: true,
     },
     defaultModels: NEWAPI_DEFAULT_MODELS,
     icon: "openai",

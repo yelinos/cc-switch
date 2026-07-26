@@ -47,7 +47,7 @@ fn validate_common_config_snippet(app_type: &str, snippet: &str) -> Result<(), S
     }
 
     match app_type {
-        "claude" | "gemini" | "omo" | "omo-slim" => {
+        "claude" | "gemini" | "pi" | "omp" | "omo" | "omo-slim" => {
             serde_json::from_str::<serde_json::Value>(snippet)
                 .map_err(invalid_json_format_error)?;
         }
@@ -135,6 +135,26 @@ pub async fn get_config_status(
 
             Ok(ConfigStatus { exists, path })
         }
+        AppType::Pi => {
+            let dir = crate::pi_config::get_pi_dir();
+            let path = dir.to_string_lossy().to_string();
+            Ok(ConfigStatus {
+                exists: crate::pi_config::get_pi_models_path().exists()
+                    || crate::pi_config::get_pi_settings_path().exists()
+                    || dir.join("auth.json").exists(),
+                path,
+            })
+        }
+        AppType::Omp => {
+            let dir = crate::omp_config::get_omp_dir();
+            let path = dir.to_string_lossy().to_string();
+            Ok(ConfigStatus {
+                exists: crate::omp_config::get_models_path().exists()
+                    || crate::omp_config::get_config_path().exists()
+                    || dir.join("agent.db").exists(),
+                path,
+            })
+        }
     }
 }
 
@@ -156,6 +176,8 @@ pub async fn get_config_dir(app: String) -> Result<String, String> {
         AppType::OpenCode => crate::opencode_config::get_opencode_dir(),
         AppType::OpenClaw => crate::openclaw_config::get_openclaw_dir(),
         AppType::Hermes => crate::hermes_config::get_hermes_dir(),
+        AppType::Pi => crate::pi_config::get_pi_dir(),
+        AppType::Omp => crate::omp_config::get_omp_dir(),
     };
 
     Ok(dir.to_string_lossy().to_string())
@@ -174,6 +196,8 @@ pub async fn open_config_folder(handle: AppHandle, app: String) -> Result<bool, 
         AppType::OpenCode => crate::opencode_config::get_opencode_dir(),
         AppType::OpenClaw => crate::openclaw_config::get_openclaw_dir(),
         AppType::Hermes => crate::hermes_config::get_hermes_dir(),
+        AppType::Pi => crate::pi_config::get_pi_dir(),
+        AppType::Omp => crate::omp_config::get_omp_dir(),
     };
 
     if !config_dir.exists() {
@@ -319,7 +343,10 @@ pub async fn set_common_config_snippet(
 
     let value = if is_cleared { None } else { Some(snippet) };
 
-    if matches!(app_type.as_str(), "claude" | "codex" | "gemini") {
+    if matches!(
+        app_type.as_str(),
+        "claude" | "codex" | "gemini" | "pi" | "omp"
+    ) {
         if let Some(legacy_snippet) = old_snippet
             .as_deref()
             .filter(|value| !value.trim().is_empty())
@@ -343,7 +370,10 @@ pub async fn set_common_config_snippet(
         .set_config_snippet_cleared(&app_type, is_cleared)
         .map_err(|e| e.to_string())?;
 
-    if matches!(app_type.as_str(), "claude" | "codex" | "gemini") {
+    if matches!(
+        app_type.as_str(),
+        "claude" | "codex" | "gemini" | "pi" | "omp"
+    ) {
         let app = AppType::from_str(&app_type).map_err(|e| e.to_string())?;
         crate::services::provider::ProviderService::sync_current_provider_for_app(
             state.inner(),
@@ -399,6 +429,18 @@ mod tests {
             err.contains("TOML") || err.contains("toml") || err.contains("格式"),
             "expected TOML validation error, got {err}"
         );
+    }
+
+    #[test]
+    fn validate_common_config_snippet_rejects_invalid_pi_family_json() {
+        for app in ["pi", "omp"] {
+            let err = validate_common_config_snippet(app, "{broken")
+                .expect_err("invalid Pi-family JSON snippet should be rejected");
+            assert!(
+                err.contains("JSON") || err.contains("格式"),
+                "expected JSON validation error for {app}, got {err}"
+            );
+        }
     }
 }
 

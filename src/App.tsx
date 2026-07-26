@@ -131,6 +131,8 @@ const VALID_APPS: AppId[] = [
   "opencode",
   "openclaw",
   "hermes",
+  "pi",
+  "omp",
 ];
 
 const getInitialApp = (): AppId => {
@@ -198,7 +200,9 @@ function App() {
     grokbuild: true,
     opencode: true,
     openclaw: true,
-    hermes: true,
+    hermes: false,
+    pi: false,
+    omp: false,
   };
 
   const getFirstVisibleApp = (): AppId => {
@@ -210,7 +214,9 @@ function App() {
     if (visibleApps.opencode) return "opencode";
     if (visibleApps.openclaw) return "openclaw";
     if (visibleApps.hermes) return "hermes";
-    return "claude"; // fallback
+    if (visibleApps.pi) return "pi";
+    if (visibleApps.omp) return "omp";
+    return "claude";
   };
 
   useEffect(() => {
@@ -229,7 +235,9 @@ function App() {
       sharedFeatureApp !== "opencode" &&
       sharedFeatureApp !== "openclaw" &&
       sharedFeatureApp !== "gemini" &&
-      sharedFeatureApp !== "hermes"
+      sharedFeatureApp !== "hermes" &&
+      sharedFeatureApp !== "pi" &&
+      sharedFeatureApp !== "omp"
     ) {
       setCurrentView("providers");
     }
@@ -268,7 +276,11 @@ function App() {
     takeoverStatus,
     status: proxyStatus,
   } = useProxyStatus();
-  const isCurrentAppTakeoverActive = takeoverStatus?.[activeApp] || false;
+  const localProxyApp =
+    activeApp === "pi" || activeApp === "omp" ? null : activeApp;
+  const isCurrentAppTakeoverActive = localProxyApp
+    ? takeoverStatus?.[localProxyApp] || false
+    : false;
   const activeProviderId = useMemo(() => {
     const target = proxyStatus?.active_targets?.find(
       (t) => t.app_type === activeApp,
@@ -292,6 +304,8 @@ function App() {
   const { data: openclawHealthWarnings = [] } =
     useOpenClawHealth(isOpenClawView);
   const hasSkillsSupport = sharedFeatureApp !== "openclaw";
+  const hasMcpSupport =
+    sharedFeatureApp !== "openclaw" && sharedFeatureApp !== "pi";
   const hasSessionSupport =
     sharedFeatureApp === "claude" ||
     sharedFeatureApp === "codex" ||
@@ -299,7 +313,9 @@ function App() {
     sharedFeatureApp === "opencode" ||
     sharedFeatureApp === "openclaw" ||
     sharedFeatureApp === "gemini" ||
-    sharedFeatureApp === "hermes";
+    sharedFeatureApp === "hermes" ||
+    sharedFeatureApp === "pi" ||
+    sharedFeatureApp === "omp";
 
   const {
     addProvider,
@@ -677,6 +693,10 @@ function App() {
         await queryClient.invalidateQueries({
           queryKey: hermesKeys.liveProviderIds,
         });
+      } else if (activeApp === "pi" || activeApp === "omp") {
+        await queryClient.invalidateQueries({
+          queryKey: [`${activeApp}LiveProviderIds`],
+        });
       }
       toast.success(
         t("notifications.removeFromConfigSuccess", {
@@ -728,25 +748,36 @@ function App() {
     if (
       activeApp === "opencode" ||
       activeApp === "openclaw" ||
-      activeApp === "hermes"
+      activeApp === "hermes" ||
+      activeApp === "pi" ||
+      activeApp === "omp"
     ) {
       let liveProviderIds: string[] = [];
       try {
-        liveProviderIds =
-          activeApp === "opencode"
-            ? await queryClient.ensureQueryData({
-                queryKey: ["opencodeLiveProviderIds"],
-                queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
-              })
-            : activeApp === "openclaw"
-              ? await queryClient.ensureQueryData({
-                  queryKey: openclawKeys.liveProviderIds,
-                  queryFn: () => providersApi.getOpenClawLiveProviderIds(),
-                })
-              : await queryClient.ensureQueryData({
-                  queryKey: hermesKeys.liveProviderIds,
-                  queryFn: () => providersApi.getHermesLiveProviderIds(),
-                });
+        if (activeApp === "opencode") {
+          liveProviderIds = await queryClient.ensureQueryData({
+            queryKey: ["opencodeLiveProviderIds"],
+            queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
+          });
+        } else if (activeApp === "openclaw") {
+          liveProviderIds = await queryClient.ensureQueryData({
+            queryKey: openclawKeys.liveProviderIds,
+            queryFn: () => providersApi.getOpenClawLiveProviderIds(),
+          });
+        } else if (activeApp === "hermes") {
+          liveProviderIds = await queryClient.ensureQueryData({
+            queryKey: hermesKeys.liveProviderIds,
+            queryFn: () => providersApi.getHermesLiveProviderIds(),
+          });
+        } else {
+          liveProviderIds = await queryClient.ensureQueryData({
+            queryKey: [`${activeApp}LiveProviderIds`],
+            queryFn: () =>
+              activeApp === "pi"
+                ? providersApi.getPiLiveProviderIds()
+                : providersApi.getOmpLiveProviderIds(),
+          });
+        }
       } catch (error) {
         console.error(
           "[App] Failed to load live provider IDs for duplication",
@@ -1000,7 +1031,9 @@ function App() {
                       onRemoveFromConfig={
                         activeApp === "opencode" ||
                         activeApp === "openclaw" ||
-                        activeApp === "hermes"
+                        activeApp === "hermes" ||
+                        activeApp === "pi" ||
+                        activeApp === "omp"
                           ? (provider) =>
                               setConfirmAction({ provider, action: "remove" })
                           : undefined
@@ -1023,7 +1056,9 @@ function App() {
                       onSetAsDefault={
                         activeApp === "openclaw"
                           ? setAsDefaultModel
-                          : activeApp === "hermes"
+                          : activeApp === "hermes" ||
+                              activeApp === "pi" ||
+                              activeApp === "omp"
                             ? switchProvider
                             : undefined
                       }
@@ -1250,7 +1285,9 @@ function App() {
             {currentView === "providers" &&
               activeApp !== "opencode" &&
               activeApp !== "openclaw" &&
-              activeApp !== "hermes" && (
+              activeApp !== "hermes" &&
+              activeApp !== "pi" &&
+              activeApp !== "omp" && (
                 <div
                   className="flex shrink-0 items-center gap-1.5"
                   style={{ WebkitAppRegion: "no-drag" } as any}
@@ -1259,12 +1296,12 @@ function App() {
                     <ClaudeDesktopRouteToggle />
                   ) : (
                     settingsData?.enableLocalProxy && (
-                      <ProxyToggle activeApp={activeApp} />
+                      <ProxyToggle activeApp={localProxyApp!} />
                     )
                   )}
                   {activeApp !== "claude-desktop" &&
                     settingsData?.enableFailoverToggle && (
-                      <FailoverToggle activeApp={activeApp} />
+                      <FailoverToggle activeApp={localProxyApp!} />
                     )}
                 </div>
               )}
@@ -1453,10 +1490,16 @@ function App() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setCurrentView("mcp")}
-                                className="text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5 w-8 px-2"
+                                className={cn(
+                                  "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5",
+                                  "transition-all duration-200 ease-in-out overflow-hidden",
+                                  hasMcpSupport
+                                    ? "opacity-100 w-8 scale-100 px-2"
+                                    : "opacity-0 w-0 scale-75 pointer-events-none px-0 -ml-1",
+                                )}
                                 title={t("mcp.title")}
                               >
-                                <McpIcon size={16} />
+                                <McpIcon size={16} className="flex-shrink-0" />
                               </Button>
                             </>
                           ) : activeApp === "openclaw" ? (

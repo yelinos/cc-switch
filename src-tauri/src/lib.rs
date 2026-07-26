@@ -22,9 +22,11 @@ mod lightweight;
 mod linux_fix;
 mod mcp;
 mod model_capabilities;
+pub mod omp_config;
 mod openclaw_config;
 mod opencode_config;
 mod panic_hook;
+pub mod pi_config;
 mod prompt;
 mod prompt_files;
 mod provider;
@@ -705,6 +707,20 @@ pub fn run() {
                 Ok(_) => log::debug!("○ No Hermes provider changes from live config"),
                 Err(e) => log::warn!("✗ Failed to import Hermes providers: {e}"),
             }
+            match crate::services::provider::import_pi_providers_from_live(&app_state) {
+                Ok(count) if count > 0 => {
+                    log::info!("✓ Synced {count} Pi provider(s) from live config");
+                }
+                Ok(_) => log::debug!("○ No Pi provider changes from live config"),
+                Err(e) => log::warn!("✗ Failed to import Pi providers: {e}"),
+            }
+            match crate::services::provider::import_omp_providers_from_live(&app_state) {
+                Ok(count) if count > 0 => {
+                    log::info!("✓ Synced {count} Oh My Pi provider(s) from live config");
+                }
+                Ok(_) => log::debug!("○ No Oh My Pi provider changes from live config"),
+                Err(e) => log::warn!("✗ Failed to import Oh My Pi providers: {e}"),
+            }
 
             // 2. OMO 配置导入（当数据库中无 OMO provider 时，从本地文件导入）
             {
@@ -808,6 +824,17 @@ pub fn run() {
                     Ok(_) => log::debug!("○ No Hermes MCP servers found to import"),
                     Err(e) => log::warn!("✗ Failed to import Hermes MCP: {e}"),
                 }
+
+            }
+
+            // Oh My Pi is a newly supported client. Merge its native MCP file
+            // even when an upgraded installation already has unified MCP rows.
+            match crate::services::mcp::McpService::import_from_omp(&app_state) {
+                Ok(count) if count > 0 => {
+                    log::info!("✓ Imported {count} MCP server(s) from Oh My Pi");
+                }
+                Ok(_) => log::debug!("○ No Oh My Pi MCP servers found to import"),
+                Err(e) => log::warn!("✗ Failed to import Oh My Pi MCP: {e}"),
             }
 
             // 4. 导入提示词文件（表空时触发）
@@ -833,6 +860,24 @@ pub fn run() {
                         Ok(_) => log::debug!("○ No prompt file found for {}", app.as_str()),
                         Err(e) => log::warn!("✗ Failed to import prompt for {}: {e}", app.as_str()),
                     }
+                }
+            }
+
+            // Per-app import is idempotent. Run it for the newly supported
+            // clients on upgrades where other apps already have prompt rows.
+            for app in [
+                crate::app_config::AppType::Pi,
+                crate::app_config::AppType::Omp,
+            ] {
+                match crate::services::prompt::PromptService::import_from_file_on_first_launch(
+                    &app_state,
+                    app.clone(),
+                ) {
+                    Ok(count) if count > 0 => {
+                        log::info!("✓ Imported {count} prompt(s) for {}", app.as_str());
+                    }
+                    Ok(_) => log::debug!("○ No prompt file found for {}", app.as_str()),
+                    Err(e) => log::warn!("✗ Failed to import prompt for {}: {e}", app.as_str()),
                 }
             }
 
@@ -1122,6 +1167,14 @@ pub fn run() {
                         "OpenCode usage initial sync",
                         crate::services::session_usage_opencode::sync_opencode_usage(db),
                     );
+                    run_step(
+                        "Pi usage initial sync",
+                        crate::services::session_usage_pi::sync_pi_usage(db),
+                    );
+                    run_step(
+                        "Oh My Pi usage initial sync",
+                        crate::services::session_usage_pi::sync_omp_usage(db),
+                    );
 
                     // 定期同步
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(
@@ -1145,6 +1198,14 @@ pub fn run() {
                         run_step(
                             "OpenCode usage periodic sync",
                             crate::services::session_usage_opencode::sync_opencode_usage(db),
+                        );
+                        run_step(
+                            "Pi usage periodic sync",
+                            crate::services::session_usage_pi::sync_pi_usage(db),
+                        );
+                        run_step(
+                            "Oh My Pi usage periodic sync",
+                            crate::services::session_usage_pi::sync_omp_usage(db),
                         );
                     }
                 });
@@ -1469,6 +1530,11 @@ pub fn run() {
             commands::set_hermes_memory,
             commands::get_hermes_memory_limits,
             commands::set_hermes_memory_enabled,
+            // Pi / Oh My Pi specific
+            commands::import_pi_providers_from_live,
+            commands::import_omp_providers_from_live,
+            commands::get_pi_live_provider_ids,
+            commands::get_omp_live_provider_ids,
             // Global upstream proxy
             commands::get_global_proxy_url,
             commands::set_global_proxy_url,

@@ -179,6 +179,11 @@ impl Provider {
                 str_at(settings.get("baseUrl")),
                 str_at(settings.get("apiKey")),
             ),
+            // Pi and Oh My Pi use the same custom-provider schema.
+            AppType::Pi | AppType::Omp => (
+                str_at(settings.get("baseUrl")),
+                str_at(settings.get("apiKey")),
+            ),
             // OpenCode (OMO) nests credentials under `options` (the SDK options object).
             AppType::OpenCode => {
                 let options = settings.get("options");
@@ -591,6 +596,10 @@ pub struct UniversalProviderApps {
     pub codex: bool,
     #[serde(default)]
     pub gemini: bool,
+    #[serde(default)]
+    pub pi: bool,
+    #[serde(default)]
+    pub omp: bool,
 }
 
 /// Claude 模型配置
@@ -633,6 +642,13 @@ pub struct GeminiModelConfig {
     pub model: Option<String>,
 }
 
+/// Pi / Oh My Pi model configuration
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PiFamilyModelConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
 /// 各应用的模型配置
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UniversalProviderModels {
@@ -642,6 +658,10 @@ pub struct UniversalProviderModels {
     pub codex: Option<CodexModelConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gemini: Option<GeminiModelConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pi: Option<PiFamilyModelConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omp: Option<PiFamilyModelConfig>,
 }
 
 /// 统一供应商（跨应用共享配置）
@@ -865,6 +885,57 @@ requires_openai_auth = true"#
             in_failover_queue: false,
         })
     }
+
+    fn to_pi_family_provider(&self, app: &str) -> Option<Provider> {
+        let enabled = match app {
+            "pi" => self.apps.pi,
+            "omp" => self.apps.omp,
+            _ => false,
+        };
+        if !enabled {
+            return None;
+        }
+
+        let model = match app {
+            "pi" => self.models.pi.as_ref(),
+            "omp" => self.models.omp.as_ref(),
+            _ => None,
+        }
+        .and_then(|config| config.model.clone())
+        .unwrap_or_else(|| "claude-sonnet-4-6".to_string());
+
+        Some(Provider {
+            id: format!("universal-{app}-{}", self.id),
+            name: self.name.clone(),
+            settings_config: serde_json::json!({
+                "baseUrl": self.base_url.trim_end_matches('/'),
+                "apiKey": self.api_key,
+                "api": "anthropic-messages",
+                "models": [{
+                    "id": model,
+                    "name": model,
+                    "input": ["text", "image"]
+                }]
+            }),
+            website_url: self.website_url.clone(),
+            category: Some("aggregator".to_string()),
+            created_at: self.created_at,
+            sort_index: self.sort_index,
+            notes: self.notes.clone(),
+            meta: self.meta.clone(),
+            icon: self.icon.clone(),
+            icon_color: self.icon_color.clone(),
+            in_failover_queue: false,
+        })
+    }
+
+    pub fn to_pi_provider(&self) -> Option<Provider> {
+        self.to_pi_family_provider("pi")
+    }
+
+    pub fn to_omp_provider(&self) -> Option<Provider> {
+        self.to_pi_family_provider("omp")
+    }
 }
 
 // ============================================================================
@@ -968,7 +1039,8 @@ pub struct OpenCodeModelLimit {
 mod tests {
     use super::{
         ClaudeModelConfig, CodexModelConfig, GeminiModelConfig, LocalProxyRequestOverrides,
-        OpenCodeProviderConfig, Provider, ProviderManager, ProviderMeta, UniversalProvider,
+        OpenCodeProviderConfig, PiFamilyModelConfig, Provider, ProviderManager, ProviderMeta,
+        UniversalProvider,
     };
     use serde_json::json;
     use std::collections::HashMap;
@@ -1314,6 +1386,53 @@ mod tests {
                 .and_then(|item| item.as_str()),
             Some("gemini-custom")
         );
+    }
+
+    #[test]
+    fn universal_provider_to_pi_family_provider_uses_native_schema() {
+        let mut universal = UniversalProvider::new(
+            "u1".to_string(),
+            "Universal".to_string(),
+            "newapi".to_string(),
+            "https://api.example.com/".to_string(),
+            "api-key".to_string(),
+        );
+        universal.apps.pi = true;
+        universal.apps.omp = true;
+        universal.models.pi = Some(PiFamilyModelConfig {
+            model: Some("pi-model".to_string()),
+        });
+        universal.models.omp = Some(PiFamilyModelConfig {
+            model: Some("omp-model".to_string()),
+        });
+
+        let pi = universal.to_pi_provider().expect("pi provider");
+        let omp = universal.to_omp_provider().expect("omp provider");
+
+        assert_eq!(pi.id, "universal-pi-u1");
+        assert_eq!(omp.id, "universal-omp-u1");
+        assert_eq!(pi.settings_config["baseUrl"], "https://api.example.com");
+        assert_eq!(pi.settings_config["apiKey"], "api-key");
+        assert_eq!(pi.settings_config["api"], "anthropic-messages");
+        assert_eq!(pi.settings_config["models"][0]["id"], "pi-model");
+        assert_eq!(omp.settings_config["models"][0]["id"], "omp-model");
+        assert!(!pi.in_failover_queue);
+        assert!(!omp.in_failover_queue);
+    }
+
+    #[test]
+    fn universal_provider_to_pi_family_provider_respects_enabled_apps() {
+        let mut universal = UniversalProvider::new(
+            "u1".to_string(),
+            "Universal".to_string(),
+            "newapi".to_string(),
+            "https://api.example.com".to_string(),
+            "api-key".to_string(),
+        );
+        universal.apps.pi = true;
+
+        assert!(universal.to_pi_provider().is_some());
+        assert!(universal.to_omp_provider().is_none());
     }
 
     #[test]

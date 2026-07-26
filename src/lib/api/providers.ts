@@ -200,6 +200,22 @@ export const providersApi = {
   async importHermesFromLive(): Promise<number> {
     return await invoke("import_hermes_providers_from_live");
   },
+
+  async importPiFromLive(): Promise<number> {
+    return await invoke("import_pi_providers_from_live");
+  },
+
+  async importOmpFromLive(): Promise<number> {
+    return await invoke("import_omp_providers_from_live");
+  },
+
+  async getPiLiveProviderIds(): Promise<string[]> {
+    return await invoke("get_pi_live_provider_ids");
+  },
+
+  async getOmpLiveProviderIds(): Promise<string[]> {
+    return await invoke("get_omp_live_provider_ids");
+  },
 };
 
 // ============================================================================

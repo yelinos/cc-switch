@@ -52,6 +52,8 @@ export interface ProxyTakeoverStatus {
   hermes: boolean;
 }
 
+export type LocalProxyAppId = keyof ProxyTakeoverStatus;
+
 export interface ProviderHealth {
   provider_id: string;
   app_type: string;

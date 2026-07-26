@@ -8,6 +8,15 @@ use crate::proxy::{CircuitBreakerConfig, CircuitBreakerStats};
 use crate::store::AppState;
 use std::str::FromStr;
 
+fn require_local_proxy_app(app_type: &str) -> Result<crate::app_config::AppType, String> {
+    let app = crate::app_config::AppType::from_str(app_type)
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    if !app.supports_local_proxy() {
+        return Err("该应用不支持代理功能".to_string());
+    }
+    Ok(app)
+}
+
 /// 启动代理服务器（仅启动服务，不接管 Live 配置）
 #[tauri::command]
 pub async fn start_proxy_server(
@@ -120,6 +129,7 @@ pub async fn get_proxy_config_for_app(
     state: tauri::State<'_, AppState>,
     app_type: String,
 ) -> Result<AppProxyConfig, String> {
+    require_local_proxy_app(&app_type)?;
     let db = &state.db;
     db.get_proxy_config_for_app(&app_type)
         .await
@@ -136,6 +146,7 @@ pub async fn update_proxy_config_for_app(
 ) -> Result<(), String> {
     let db = &state.db;
     let app_type = config.app_type.clone();
+    require_local_proxy_app(&app_type)?;
     let circuit_config = CircuitBreakerConfig::from(&config);
 
     db.update_proxy_config_for_app(config)
@@ -281,6 +292,7 @@ pub async fn switch_proxy_provider(
     app_type: String,
     provider_id: String,
 ) -> Result<(), String> {
+    let app = require_local_proxy_app(&app_type)?;
     // Codex's built-in official provider can use the client's native OpenAI
     // login through takeover. Other official providers remain blocked.
     let provider = state
@@ -288,8 +300,6 @@ pub async fn switch_proxy_provider(
         .get_provider_by_id(&provider_id, &app_type)
         .map_err(|e| format!("读取供应商失败: {e}"))?
         .ok_or_else(|| format!("供应商不存在: {provider_id}"))?;
-    let app = crate::app_config::AppType::from_str(&app_type)
-        .map_err(|e| format!("无效的应用类型: {e}"))?;
     if provider.category.as_deref() == Some("official")
         && !crate::services::provider::official_provider_supports_proxy_takeover(&app, &provider)
     {

@@ -320,6 +320,32 @@ pub fn sync_session_usage(
         }
     }
 
+    // 同步 Pi 使用数据
+    match crate::services::session_usage_pi::sync_pi_usage(&state.db) {
+        Ok(pi_result) => {
+            result.imported += pi_result.imported;
+            result.skipped += pi_result.skipped;
+            result.files_scanned += pi_result.files_scanned;
+            result.errors.extend(pi_result.errors);
+        }
+        Err(e) => {
+            result.errors.push(format!("Pi 同步失败: {e}"));
+        }
+    }
+
+    // 同步 Oh My Pi 使用数据
+    match crate::services::session_usage_pi::sync_omp_usage(&state.db) {
+        Ok(omp_result) => {
+            result.imported += omp_result.imported;
+            result.skipped += omp_result.skipped;
+            result.files_scanned += omp_result.files_scanned;
+            result.errors.extend(omp_result.errors);
+        }
+        Err(e) => {
+            result.errors.push(format!("Oh My Pi 同步失败: {e}"));
+        }
+    }
+
     Ok(result)
 }
 

@@ -60,6 +60,7 @@ interface OpenClawFormFieldsProps {
   // API Protocol
   api: string;
   onApiChange: (value: string) => void;
+  protocols?: ReadonlyArray<{ value: string; label: string }>;
 
   // Models
   models: OpenClawModel[];
@@ -82,6 +83,7 @@ export function OpenClawFormFields({
   partnerPromotionKey,
   api,
   onApiChange,
+  protocols = openclawApiProtocols,
   models,
   onModelsChange,
   userAgent,
@@ -220,7 +222,7 @@ export function OpenClawFormFields({
             />
           </SelectTrigger>
           <SelectContent>
-            {openclawApiProtocols.map((protocol) => (
+            {protocols.map((protocol) => (
               <SelectItem key={protocol.value} value={protocol.value}>
                 {protocol.label}
               </SelectItem>

@@ -30,6 +30,8 @@ const APP_CONFIG: Array<{
   { id: "opencode", icon: "opencode", nameKey: "apps.opencode" },
   { id: "openclaw", icon: "openclaw", nameKey: "apps.openclaw" },
   { id: "hermes", icon: "hermes", nameKey: "apps.hermes" },
+  { id: "pi", icon: "pi", nameKey: "apps.pi" },
+  { id: "omp", icon: "omp", nameKey: "apps.omp" },
 ];
 
 export function AppVisibilitySettings({
@@ -46,7 +48,9 @@ export function AppVisibilitySettings({
     grokbuild: true,
     opencode: true,
     openclaw: true,
-    hermes: true,
+    hermes: false,
+    pi: false,
+    omp: false,
   };
 
   // Count how many apps are currently visible

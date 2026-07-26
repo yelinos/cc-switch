@@ -8,12 +8,22 @@ use crate::store::AppState;
 use std::str::FromStr;
 use tauri::Emitter;
 
+fn require_local_proxy_app(app_type: &str) -> Result<crate::app_config::AppType, String> {
+    let app = crate::app_config::AppType::from_str(app_type)
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    if !app.supports_local_proxy() {
+        return Err("该应用不支持代理功能".to_string());
+    }
+    Ok(app)
+}
+
 /// 获取故障转移队列
 #[tauri::command]
 pub async fn get_failover_queue(
     state: tauri::State<'_, AppState>,
     app_type: String,
 ) -> Result<Vec<FailoverQueueItem>, String> {
+    require_local_proxy_app(&app_type)?;
     state
         .db
         .get_failover_queue(&app_type)
@@ -26,6 +36,7 @@ pub async fn get_available_providers_for_failover(
     state: tauri::State<'_, AppState>,
     app_type: String,
 ) -> Result<Vec<Provider>, String> {
+    require_local_proxy_app(&app_type)?;
     state
         .db
         .get_available_providers_for_failover(&app_type)
@@ -39,6 +50,7 @@ pub async fn add_to_failover_queue(
     app_type: String,
     provider_id: String,
 ) -> Result<(), String> {
+    require_local_proxy_app(&app_type)?;
     state
         .db
         .add_to_failover_queue(&app_type, &provider_id)
@@ -52,6 +64,7 @@ pub async fn remove_from_failover_queue(
     app_type: String,
     provider_id: String,
 ) -> Result<(), String> {
+    require_local_proxy_app(&app_type)?;
     state
         .db
         .remove_from_failover_queue(&app_type, &provider_id)
@@ -64,6 +77,7 @@ pub async fn get_auto_failover_enabled(
     state: tauri::State<'_, AppState>,
     app_type: String,
 ) -> Result<bool, String> {
+    require_local_proxy_app(&app_type)?;
     state
         .db
         .get_proxy_config_for_app(&app_type)
@@ -82,6 +96,7 @@ pub async fn set_auto_failover_enabled(
     app_type: String,
     enabled: bool,
 ) -> Result<(), String> {
+    let app_enum = require_local_proxy_app(&app_type)?;
     log::info!(
         "[Failover] Setting auto_failover_enabled: app_type='{app_type}', enabled={enabled}"
     );
@@ -106,9 +121,6 @@ pub async fn set_auto_failover_enabled(
             .map_err(|e| e.to_string())?;
 
         if queue.is_empty() {
-            let app_enum = crate::app_config::AppType::from_str(&app_type)
-                .map_err(|_| format!("无效的应用类型: {app_type}"))?;
-
             let current_id = crate::settings::get_effective_current_provider(&state.db, &app_enum)
                 .map_err(|e| e.to_string())?;
 

@@ -6,6 +6,7 @@ import {
   validateJsonConfig,
 } from "@/utils/providerConfigUtils";
 import { configApi } from "@/lib/api";
+import type { AppType } from "@/lib/api/config";
 
 const LEGACY_STORAGE_KEY = "cc-switch:common-config-snippet";
 const DEFAULT_COMMON_CONFIG_SNIPPET = `{
@@ -22,6 +23,9 @@ interface UseCommonConfigSnippetProps {
   selectedPresetId?: string;
   /** When false, the hook skips all logic and returns disabled state. Default: true */
   enabled?: boolean;
+  /** JSON-based application owning this common snippet. */
+  appType?: Extract<AppType, "claude" | "pi" | "omp">;
+  defaultSnippet?: string;
 }
 
 /**
@@ -35,12 +39,13 @@ export function useCommonConfigSnippet({
   initialEnabled,
   selectedPresetId,
   enabled = true,
+  appType = "claude",
+  defaultSnippet = DEFAULT_COMMON_CONFIG_SNIPPET,
 }: UseCommonConfigSnippetProps) {
   const { t } = useTranslation();
   const [useCommonConfig, setUseCommonConfig] = useState(false);
-  const [commonConfigSnippet, setCommonConfigSnippetState] = useState<string>(
-    DEFAULT_COMMON_CONFIG_SNIPPET,
-  );
+  const [commonConfigSnippet, setCommonConfigSnippetState] =
+    useState<string>(defaultSnippet);
   const [commonConfigError, setCommonConfigError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -65,12 +70,17 @@ export function useCommonConfigSnippet({
       setIsLoading(false);
       return;
     }
+    setIsLoading(true);
+    setCommonConfigSnippetState(defaultSnippet);
+    setCommonConfigError("");
+    hasInitializedNewMode.current = false;
+    hasInitializedEditMode.current = false;
     let mounted = true;
 
     const loadSnippet = async () => {
       try {
         // 使用统一 API 加载
-        const snippet = await configApi.getCommonConfigSnippet("claude");
+        const snippet = await configApi.getCommonConfigSnippet(appType);
 
         if (snippet && snippet.trim()) {
           if (mounted) {
@@ -78,13 +88,13 @@ export function useCommonConfigSnippet({
           }
         } else {
           // 如果 config.json 中没有，尝试从 localStorage 迁移
-          if (typeof window !== "undefined") {
+          if (appType === "claude" && typeof window !== "undefined") {
             try {
               const legacySnippet =
                 window.localStorage.getItem(LEGACY_STORAGE_KEY);
               if (legacySnippet && legacySnippet.trim()) {
                 // 迁移到 config.json
-                await configApi.setCommonConfigSnippet("claude", legacySnippet);
+                await configApi.setCommonConfigSnippet(appType, legacySnippet);
                 if (mounted) {
                   setCommonConfigSnippetState(legacySnippet);
                 }
@@ -113,7 +123,7 @@ export function useCommonConfigSnippet({
     return () => {
       mounted = false;
     };
-  }, [enabled]);
+  }, [enabled, appType, defaultSnippet]);
 
   // 初始化时检查通用配置片段（编辑模式）
   useEffect(() => {
@@ -237,7 +247,7 @@ export function useCommonConfigSnippet({
         setCommonConfigError("");
         // 保存到 config.json（清空）
         configApi
-          .setCommonConfigSnippet("claude", "")
+          .setCommonConfigSnippet(appType, "")
           .catch((error: unknown) => {
             console.error("保存通用配置失败:", error);
             setCommonConfigError(
@@ -265,7 +275,7 @@ export function useCommonConfigSnippet({
         setCommonConfigError("");
         // 保存到 config.json
         configApi
-          .setCommonConfigSnippet("claude", value)
+          .setCommonConfigSnippet(appType, value)
           .catch((error: unknown) => {
             console.error("保存通用配置失败:", error);
             setCommonConfigError(
@@ -305,7 +315,14 @@ export function useCommonConfigSnippet({
         }, 0);
       }
     },
-    [commonConfigSnippet, settingsConfig, useCommonConfig, onConfigChange],
+    [
+      appType,
+      commonConfigSnippet,
+      settingsConfig,
+      useCommonConfig,
+      onConfigChange,
+      t,
+    ],
   );
 
   // 当配置变化时检查是否包含通用配置（但避免在通过通用配置更新时检查）
@@ -327,7 +344,7 @@ export function useCommonConfigSnippet({
     setCommonConfigError("");
 
     try {
-      const extracted = await configApi.extractCommonConfigSnippet("claude", {
+      const extracted = await configApi.extractCommonConfigSnippet(appType, {
         settingsConfig,
       });
 
@@ -347,7 +364,7 @@ export function useCommonConfigSnippet({
       setCommonConfigSnippetState(extracted);
 
       // 保存到后端
-      await configApi.setCommonConfigSnippet("claude", extracted);
+      await configApi.setCommonConfigSnippet(appType, extracted);
     } catch (error) {
       console.error("提取通用配置失败:", error);
       setCommonConfigError(
@@ -356,7 +373,7 @@ export function useCommonConfigSnippet({
     } finally {
       setIsExtracting(false);
     }
-  }, [settingsConfig, t]);
+  }, [appType, settingsConfig, t]);
 
   return {
     useCommonConfig,

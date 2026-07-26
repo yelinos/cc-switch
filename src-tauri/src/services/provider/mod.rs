@@ -22,10 +22,10 @@ use crate::store::AppState;
 
 // Re-export sub-module functions for external access
 pub use live::{
-    import_default_config, import_hermes_providers_from_live, import_openclaw_providers_from_live,
-    import_opencode_providers_from_live, read_live_settings,
-    should_import_default_config_on_startup, sync_current_to_live,
-    update_toml_common_config_snippet,
+    import_default_config, import_hermes_providers_from_live, import_omp_providers_from_live,
+    import_openclaw_providers_from_live, import_opencode_providers_from_live,
+    import_pi_providers_from_live, read_live_settings, should_import_default_config_on_startup,
+    sync_current_to_live, update_toml_common_config_snippet,
 };
 
 // Internal re-exports (pub(crate))
@@ -38,8 +38,9 @@ pub(crate) use live::{
 
 // Internal re-exports
 use live::{
-    remove_hermes_provider_from_live, remove_openclaw_provider_from_live,
-    remove_opencode_provider_from_live, write_gemini_live,
+    remove_hermes_provider_from_live, remove_omp_provider_from_live,
+    remove_openclaw_provider_from_live, remove_opencode_provider_from_live,
+    remove_pi_provider_from_live, write_gemini_live,
 };
 use usage::validate_usage_script;
 
@@ -839,6 +840,32 @@ mod tests {
             Some("true")
         );
         assert_eq!(value.get("theme").and_then(|v| v.as_str()), Some("dark"));
+    }
+
+    #[test]
+    fn extract_pi_family_common_config_strips_provider_fields_and_credentials() {
+        let settings = json!({
+            "baseUrl": "https://api.example.com",
+            "apiKey": "secret",
+            "api": "anthropic-messages",
+            "models": [{"id": "claude-sonnet-4-6"}],
+            "requestTimeout": 120000,
+            "headers": {"X-Client": "cc-switch"},
+            "customToken": "must-not-leak"
+        });
+
+        let snippet = ProviderService::extract_pi_family_common_config(&settings)
+            .expect("extract should succeed");
+        let value: Value = serde_json::from_str(&snippet).expect("snippet is valid JSON");
+
+        for stripped in ["baseUrl", "apiKey", "api", "models", "customToken"] {
+            assert!(
+                value.get(stripped).is_none(),
+                "provider-specific or sensitive field {stripped} must be stripped"
+            );
+        }
+        assert_eq!(value["requestTimeout"], 120000);
+        assert_eq!(value["headers"]["X-Client"], "cc-switch");
     }
 
     #[test]
@@ -2074,9 +2101,36 @@ impl ProviderService {
     /// 优先从本地 settings 读取，验证后 fallback 到数据库的 is_current 字段。
     /// 这确保了云同步场景下多设备可以独立选择供应商，且返回的 ID 一定有效。
     ///
-    /// 对于累加模式应用（OpenCode, OpenClaw），不存在"当前供应商"概念，直接返回空字符串。
+    /// 对于纯累加模式应用不存在"当前供应商"概念。Pi / Oh My Pi 虽然累加
+    /// 保存供应商定义，但原生配置仍有一个默认模型，因此返回已选择的供应商。
     pub fn current(state: &AppState, app_type: AppType) -> Result<String, AppError> {
-        // Additive mode apps have no "current" provider concept
+        if matches!(app_type, AppType::Pi | AppType::Omp) {
+            let native_default = match app_type {
+                AppType::Pi => crate::pi_config::get_default_provider_id(),
+                AppType::Omp => crate::omp_config::get_default_provider_id(),
+                _ => unreachable!(),
+            };
+            let native_default = match native_default {
+                Ok(value) => value,
+                Err(error) => {
+                    log::warn!(
+                        "Failed to read {} default provider: {error}",
+                        app_type.as_str()
+                    );
+                    None
+                }
+            };
+            if let Some(id) = native_default {
+                if state
+                    .db
+                    .get_provider_by_id(&id, app_type.as_str())?
+                    .is_some()
+                {
+                    return Ok(id);
+                }
+            }
+            return Ok(String::new());
+        }
         if app_type.is_additive_mode() {
             return Ok(String::new());
         }
@@ -2407,6 +2461,8 @@ impl ProviderService {
                     AppType::OpenCode => remove_opencode_provider_from_live(id)?,
                     AppType::OpenClaw => remove_openclaw_provider_from_live(id)?,
                     AppType::Hermes => remove_hermes_provider_from_live(id)?,
+                    AppType::Pi => remove_pi_provider_from_live(id)?,
+                    AppType::Omp => remove_omp_provider_from_live(id)?,
                     _ => {}
                 }
             }
@@ -2471,6 +2527,12 @@ impl ProviderService {
             }
             AppType::Hermes => {
                 remove_hermes_provider_from_live(id)?;
+            }
+            AppType::Pi => {
+                remove_pi_provider_from_live(id)?;
+            }
+            AppType::Omp => {
+                remove_omp_provider_from_live(id)?;
             }
             _ => {
                 return Err(AppError::Message(format!(
@@ -2674,6 +2736,12 @@ impl ProviderService {
 
             // Update database is_current (as default for new devices)
             state.db.set_current_provider(app_type.as_str(), id)?;
+        } else if matches!(app_type, AppType::Pi | AppType::Omp) {
+            // Pi-family configs are additive for provider definitions, but they
+            // still expose one persisted default model. Keep the selected
+            // provider visible in CC Switch as well as in the native config.
+            crate::settings::set_current_provider(&app_type, Some(id))?;
+            state.db.set_current_provider(app_type.as_str(), id)?;
         }
 
         // Sync to live (write_gemini_live handles security flag internally for Gemini)
@@ -2697,6 +2765,26 @@ impl ProviderService {
                     .push(format!("hermes_model_defaults_failed:{}", provider.id));
             }
         }
+        if matches!(app_type, AppType::Pi) {
+            if let Err(e) =
+                crate::pi_config::apply_switch_defaults(&provider.id, &provider.settings_config)
+            {
+                log::warn!("Failed to update Pi defaults after switching: {e}");
+                result
+                    .warnings
+                    .push(format!("pi_model_defaults_failed:{}", provider.id));
+            }
+        }
+        if matches!(app_type, AppType::Omp) {
+            if let Err(e) =
+                crate::omp_config::apply_switch_defaults(&provider.id, &provider.settings_config)
+            {
+                log::warn!("Failed to update Oh My Pi defaults after switching: {e}");
+                result
+                    .warnings
+                    .push(format!("omp_model_defaults_failed:{}", provider.id));
+            }
+        }
 
         // For additive-mode providers that were DB-only (live_config_managed == Some(false)),
         // flip the flag to true now that the provider has been successfully written to the live
@@ -2713,6 +2801,8 @@ impl ProviderService {
                     AppType::OpenCode => remove_opencode_provider_from_live(&provider.id),
                     AppType::OpenClaw => remove_openclaw_provider_from_live(&provider.id),
                     AppType::Hermes => remove_hermes_provider_from_live(&provider.id),
+                    AppType::Pi => remove_pi_provider_from_live(&provider.id),
+                    AppType::Omp => remove_omp_provider_from_live(&provider.id),
                     _ => Ok(()),
                 };
 
@@ -2999,6 +3089,9 @@ impl ProviderService {
             AppType::OpenCode => Self::extract_opencode_common_config(&provider.settings_config),
             AppType::OpenClaw => Self::extract_openclaw_common_config(&provider.settings_config),
             AppType::Hermes => Ok(String::new()), // Hermes doesn't use common config snippets
+            AppType::Pi | AppType::Omp => {
+                Self::extract_pi_family_common_config(&provider.settings_config)
+            }
         }
     }
 
@@ -3016,6 +3109,7 @@ impl ProviderService {
             AppType::OpenCode => Self::extract_opencode_common_config(settings_config),
             AppType::OpenClaw => Self::extract_openclaw_common_config(settings_config),
             AppType::Hermes => Ok(String::new()), // Hermes doesn't use common config snippets
+            AppType::Pi | AppType::Omp => Self::extract_pi_family_common_config(settings_config),
         }
     }
 
@@ -3065,6 +3159,8 @@ impl ProviderService {
 
         SENSITIVE_EXACT.contains(&upper.as_str())
             || SENSITIVE_SUFFIXES.iter().any(|s| upper.ends_with(s))
+            || upper.ends_with("APIKEY")
+            || (upper.ends_with("TOKEN") && !upper.ends_with("TOKENS"))
             || SENSITIVE_CONTAINS.iter().any(|c| upper.contains(c))
     }
 
@@ -3307,6 +3403,38 @@ impl ProviderService {
             .map_err(|e| AppError::Message(format!("Serialization failed: {e}")))
     }
 
+    /// Pi and Oh My Pi share the same provider fragment shape. Routing,
+    /// credentials and model catalogs stay provider-owned; the remaining
+    /// JSON is safe to reuse as a common snippet.
+    fn extract_pi_family_common_config(settings: &Value) -> Result<String, AppError> {
+        let mut config = settings.clone();
+        if let Some(obj) = config.as_object_mut() {
+            obj.remove("baseUrl");
+            obj.remove("baseURL");
+            obj.remove("base_url");
+            obj.remove("apiKey");
+            obj.remove("api_key");
+            obj.remove("api");
+            obj.remove("models");
+
+            let sensitive: Vec<String> = obj
+                .keys()
+                .filter(|key| Self::is_sensitive_config_key(key))
+                .cloned()
+                .collect();
+            for key in sensitive {
+                obj.remove(&key);
+            }
+        }
+
+        if config.as_object().is_none_or(|obj| obj.is_empty()) {
+            return Ok("{}".to_string());
+        }
+
+        serde_json::to_string_pretty(&config)
+            .map_err(|e| AppError::Message(format!("Serialization failed: {e}")))
+    }
+
     /// Import default configuration from live files (re-export)
     ///
     /// Returns `Ok(true)` if imported, `Ok(false)` if skipped.
@@ -3535,6 +3663,22 @@ impl ProviderService {
                     ));
                 }
             }
+            AppType::Pi | AppType::Omp => {
+                if !provider.settings_config.is_object() {
+                    return Err(AppError::localized(
+                        "provider.pi.settings.not_object",
+                        "Pi 供应商配置必须是 JSON 对象",
+                        "Pi provider configuration must be a JSON object",
+                    ));
+                }
+                if crate::pi_config::first_model_id(&provider.settings_config).is_none() {
+                    return Err(AppError::localized(
+                        "provider.pi.models.missing",
+                        "Pi / Oh My Pi 供应商至少需要配置一个带 ID 的模型",
+                        "Pi / Oh My Pi providers require at least one model with an ID",
+                    ));
+                }
+            }
         }
 
         // Validate and clean UsageScript configuration (common for all app types)
@@ -3739,7 +3883,7 @@ impl ProviderService {
 
                 Ok((api_key, base_url))
             }
-            AppType::OpenClaw | AppType::Hermes => {
+            AppType::OpenClaw | AppType::Hermes | AppType::Pi | AppType::Omp => {
                 // OpenClaw/Hermes use apiKey and baseUrl directly on the object
                 let api_key = provider
                     .settings_config
@@ -3904,6 +4048,14 @@ impl ProviderService {
                 let gemini_id = format!("universal-gemini-{id}");
                 let _ = state.db.delete_provider("gemini", &gemini_id);
             }
+            if p.apps.pi {
+                let pi_id = format!("universal-pi-{id}");
+                let _ = state.db.delete_provider("pi", &pi_id);
+            }
+            if p.apps.omp {
+                let omp_id = format!("universal-omp-{id}");
+                let _ = state.db.delete_provider("omp", &omp_id);
+            }
         }
 
         Ok(true)
@@ -3957,6 +4109,30 @@ impl ProviderService {
         } else {
             let gemini_id = format!("universal-gemini-{id}");
             let _ = state.db.delete_provider("gemini", &gemini_id);
+        }
+
+        if let Some(mut pi_provider) = provider.to_pi_provider() {
+            if let Some(existing) = state.db.get_provider_by_id(&pi_provider.id, "pi")? {
+                let mut merged = existing.settings_config.clone();
+                Self::merge_json(&mut merged, &pi_provider.settings_config);
+                pi_provider.settings_config = merged;
+            }
+            state.db.save_provider("pi", &pi_provider)?;
+        } else {
+            let pi_id = format!("universal-pi-{id}");
+            let _ = state.db.delete_provider("pi", &pi_id);
+        }
+
+        if let Some(mut omp_provider) = provider.to_omp_provider() {
+            if let Some(existing) = state.db.get_provider_by_id(&omp_provider.id, "omp")? {
+                let mut merged = existing.settings_config.clone();
+                Self::merge_json(&mut merged, &omp_provider.settings_config);
+                omp_provider.settings_config = merged;
+            }
+            state.db.save_provider("omp", &omp_provider)?;
+        } else {
+            let omp_id = format!("universal-omp-{id}");
+            let _ = state.db.delete_provider("omp", &omp_id);
         }
 
         Ok(true)

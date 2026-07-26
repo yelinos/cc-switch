@@ -123,6 +123,8 @@ const UnifiedSkillsPanel = React.forwardRef<
       opencode: 0,
       openclaw: 0,
       hermes: 0,
+      pi: 0,
+      omp: 0,
     };
     if (!skills) return counts;
     skills.forEach((skill) => {
@@ -751,6 +753,8 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
           opencode: skill.foundIn.includes("opencode"),
           openclaw: false,
           hermes: skill.foundIn.includes("hermes"),
+          pi: skill.foundIn.includes("pi"),
+          omp: skill.foundIn.includes("omp"),
         },
       ]),
     ),
@@ -778,6 +782,8 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
           opencode: false,
           openclaw: false,
           hermes: false,
+          pi: false,
+          omp: false,
         },
       })),
     );
@@ -822,6 +828,8 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
                           opencode: false,
                           openclaw: false,
                           hermes: false,
+                          pi: false,
+                          omp: false,
                         }
                       }
                       onToggle={(app, enabled) => {
@@ -836,6 +844,8 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
                               opencode: false,
                               openclaw: false,
                               hermes: false,
+                              pi: false,
+                              omp: false,
                             }),
                             [app]: enabled,
                           },

@@ -111,8 +111,8 @@ pub struct ToolVersion {
     wsl_distro: Option<String>,
 }
 
-const VALID_TOOLS: [&str; 7] = [
-    "claude", "codex", "gemini", "grok", "opencode", "openclaw", "hermes",
+const VALID_TOOLS: [&str; 9] = [
+    "claude", "codex", "gemini", "grok", "opencode", "openclaw", "hermes", "pi", "omp",
 ];
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -428,6 +428,8 @@ fn tool_display_name(tool: &str) -> &'static str {
         "opencode" => "OpenCode",
         "openclaw" => "OpenClaw",
         "hermes" => "Hermes",
+        "pi" => "Pi",
+        "omp" => "Oh My Pi",
         _ => "Unknown",
     }
 }
@@ -441,6 +443,12 @@ const CLAUDE_INSTALL_UNIX: &str =
     "bash -c 'tmp=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
 const OPENCODE_INSTALL_UNIX: &str =
     "bash -c 'tmp=$(mktemp) && curl -fsSL https://opencode.ai/install -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
+const PI_INSTALL_UNIX: &str =
+    "bash -c 'tmp=$(mktemp) && curl -fsSL https://pi.dev/install.sh -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
+const OMP_INSTALL_UNIX: &str =
+    "bash -c 'tmp=$(mktemp) && curl -fsSL https://omp.sh/install -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
+const OMP_UPDATE_UNIX: &str =
+    "omp update || bash -c 'tmp=$(mktemp) && curl -fsSL https://omp.sh/install -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
 
 /// Hermes 官方安装器会自带/选择合适的 Python 运行时。不要再用
 /// `python3 -m pip ... || python -m pip ...`:Hermes PyPI 包要求 Python >=3.11,
@@ -454,6 +462,8 @@ const HERMES_UPDATE_UNIX: &str =
 #[cfg(target_os = "windows")]
 const HERMES_INSTALL_WINDOWS_SCRIPT: &str =
     "irm https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.ps1 | iex";
+#[cfg(target_os = "windows")]
+const OMP_INSTALL_WINDOWS_SCRIPT: &str = "irm https://omp.sh/install.ps1 | iex";
 
 #[cfg(target_os = "windows")]
 fn powershell_encoded_command(script: &str) -> String {
@@ -481,6 +491,19 @@ fn hermes_update_windows_command() -> String {
     format!("hermes update || {}", hermes_install_windows_command())
 }
 
+#[cfg(target_os = "windows")]
+fn omp_install_windows_command() -> String {
+    format!(
+        "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {}",
+        powershell_encoded_command(OMP_INSTALL_WINDOWS_SCRIPT)
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn omp_update_windows_command() -> String {
+    format!("omp update || {}", omp_install_windows_command())
+}
+
 #[derive(Debug, Clone, Copy)]
 enum LifecycleCommandShell {
     Posix,
@@ -496,6 +519,7 @@ fn npm_install_command_for(tool: &str) -> Option<&'static str> {
         "grok" => Some("npm i -g @xai-official/grok@latest"),
         "opencode" => Some("npm i -g opencode-ai@latest"),
         "openclaw" => Some("npm i -g openclaw@latest"),
+        "pi" => Some("npm i -g --ignore-scripts @earendil-works/pi-coding-agent@latest"),
         _ => None,
     }
 }
@@ -505,6 +529,8 @@ fn official_update_args(tool: &str) -> Option<&'static str> {
         "claude" | "codex" | "hermes" => Some("update"),
         "openclaw" => Some("update --yes"),
         "opencode" => Some("upgrade"),
+        "pi" => Some("update --self"),
+        "omp" => Some("update"),
         _ => None,
     }
 }
@@ -546,6 +572,25 @@ fn tool_action_shell_command_for_shell(
                 #[cfg(target_os = "windows")]
                 (ToolLifecycleAction::Update, LifecycleCommandShell::WindowsBatch) => {
                     return Some(hermes_update_windows_command());
+                }
+                #[cfg(not(target_os = "windows"))]
+                (_, LifecycleCommandShell::WindowsBatch) => return None,
+            }
+            .to_string(),
+        );
+    }
+    if tool == "omp" {
+        return Some(
+            match (action, shell) {
+                (ToolLifecycleAction::Install, LifecycleCommandShell::Posix) => OMP_INSTALL_UNIX,
+                (ToolLifecycleAction::Update, LifecycleCommandShell::Posix) => OMP_UPDATE_UNIX,
+                #[cfg(target_os = "windows")]
+                (ToolLifecycleAction::Install, LifecycleCommandShell::WindowsBatch) => {
+                    return Some(omp_install_windows_command());
+                }
+                #[cfg(target_os = "windows")]
+                (ToolLifecycleAction::Update, LifecycleCommandShell::WindowsBatch) => {
+                    return Some(omp_update_windows_command());
                 }
                 #[cfg(not(target_os = "windows"))]
                 (_, LifecycleCommandShell::WindowsBatch) => return None,
@@ -776,6 +821,10 @@ async fn get_single_tool_version_impl(
         }
         "openclaw" => fetch_npm_latest_for_tool(&client, "openclaw", tool, local).await,
         "hermes" => fetch_pypi_latest_version(&client, "hermes-agent").await,
+        "pi" => {
+            fetch_npm_latest_for_tool(&client, "@earendil-works/pi-coding-agent", tool, local).await
+        }
+        "omp" => fetch_npm_latest_for_tool(&client, "@oh-my-pi/pi-coding-agent", tool, local).await,
         _ => None,
     };
 
@@ -1454,6 +1503,21 @@ fn opencode_extra_search_paths(
     paths
 }
 
+/// OMP's official installer writes to `$PI_INSTALL_DIR` when supplied.
+/// The Windows binary installer defaults to `%LOCALAPPDATA%\omp`, which may
+/// not appear in the already-running GUI process's inherited PATH.
+fn omp_extra_search_paths(
+    pi_install_dir: Option<std::ffi::OsString>,
+    windows_local_data: Option<&Path>,
+) -> Vec<std::path::PathBuf> {
+    let mut paths = Vec::new();
+    push_env_single_dir(&mut paths, pi_install_dir);
+    if let Some(local_data) = windows_local_data {
+        push_unique_path(&mut paths, local_data.join("omp"));
+    }
+    paths
+}
+
 fn tool_executable_candidates(tool: &str, dir: &Path) -> Vec<std::path::PathBuf> {
     #[cfg(target_os = "windows")]
     {
@@ -1618,6 +1682,19 @@ fn build_tool_search_paths(tool: &str) -> Vec<std::path::PathBuf> {
         );
 
         for path in extra_paths {
+            push_unique_path(&mut search_paths, path);
+        }
+    }
+    if tool == "omp" {
+        #[cfg(target_os = "windows")]
+        let windows_local_data = dirs::data_local_dir();
+        #[cfg(not(target_os = "windows"))]
+        let windows_local_data: Option<std::path::PathBuf> = None;
+
+        for path in omp_extra_search_paths(
+            std::env::var_os("PI_INSTALL_DIR"),
+            windows_local_data.as_deref(),
+        ) {
             push_unique_path(&mut search_paths, path);
         }
     }
@@ -1951,6 +2028,8 @@ fn npm_package_for(tool: &str) -> Option<&'static str> {
         "grok" => Some("@xai-official/grok"),
         "opencode" => Some("opencode-ai"),
         "openclaw" => Some("openclaw"),
+        "pi" => Some("@earendil-works/pi-coding-agent"),
+        "omp" => Some("@oh-my-pi/pi-coding-agent"),
         _ => None,
     }
 }
@@ -2134,7 +2213,7 @@ fn anchored_official_update_command(tool: &str, bin_path: &str) -> Option<String
 fn prefers_official_update(tool: &str, shell: LifecycleCommandShell) -> bool {
     match shell {
         LifecycleCommandShell::Posix => {
-            matches!(tool, "claude" | "opencode" | "openclaw")
+            matches!(tool, "claude" | "opencode" | "openclaw" | "pi" | "omp")
         }
         LifecycleCommandShell::WindowsBatch => {
             matches!(
@@ -2143,7 +2222,7 @@ fn prefers_official_update(tool: &str, shell: LifecycleCommandShell) -> bool {
                 // 安装方式探测失败弹交互 prompt（spawn npm.cmd 没传 shell:true）；静默
                 // lifecycle 没有 stdin 会挂死，Windows 先锚到包管理器路径，等上游修了
                 // 再把 opencode 加回这里。
-                "claude" | "openclaw"
+                "claude" | "openclaw" | "pi" | "omp"
             )
         }
     }
@@ -2449,6 +2528,8 @@ fn posix_install_command_for(tool: &str) -> String {
     match tool {
         "claude" => installer_with_npm_fallback(CLAUDE_INSTALL_UNIX, tool),
         "opencode" => installer_with_npm_fallback(OPENCODE_INSTALL_UNIX, tool),
+        "pi" => installer_with_npm_fallback(PI_INSTALL_UNIX, tool),
+        "omp" => OMP_INSTALL_UNIX.to_string(),
         "hermes" => HERMES_INSTALL_UNIX.to_string(),
         _ => static_fallback_command_for(tool, ToolLifecycleAction::Install),
     }
@@ -2562,6 +2643,8 @@ fn wsl_distro_for_tool(tool: &str) -> Option<String> {
         "opencode" => crate::settings::get_opencode_override_dir(),
         "openclaw" => crate::settings::get_openclaw_override_dir(),
         "hermes" => crate::settings::get_hermes_override_dir(),
+        "pi" => crate::settings::get_pi_override_dir(),
+        "omp" => crate::settings::get_omp_override_dir(),
         _ => None,
     }?;
 
@@ -3693,6 +3776,59 @@ mod tests {
                 Some("npm i -g @xai-official/grok@latest")
             );
         }
+    }
+
+    #[test]
+    fn pi_family_lifecycle_metadata_is_consistent() {
+        for (tool, display_name, package) in [
+            ("pi", "Pi", "@earendil-works/pi-coding-agent"),
+            ("omp", "Oh My Pi", "@oh-my-pi/pi-coding-agent"),
+        ] {
+            assert!(VALID_TOOLS.contains(&tool));
+            assert_eq!(tool_display_name(tool), display_name);
+            assert_eq!(npm_package_for(tool), Some(package));
+            assert!(official_update_args(tool).is_some());
+        }
+
+        assert_eq!(
+            npm_install_command_for("pi"),
+            Some("npm i -g --ignore-scripts @earendil-works/pi-coding-agent@latest")
+        );
+        assert_eq!(npm_install_command_for("omp"), None);
+
+        let pi_install = tool_action_shell_command_for_shell(
+            "pi",
+            ToolLifecycleAction::Install,
+            LifecycleCommandShell::Posix,
+        )
+        .expect("Pi install command");
+        assert!(pi_install.contains("--ignore-scripts"));
+        let pi_update = tool_action_shell_command_for_shell(
+            "pi",
+            ToolLifecycleAction::Update,
+            LifecycleCommandShell::Posix,
+        )
+        .expect("Pi update command");
+        assert!(pi_update.starts_with("pi update --self || "));
+
+        assert_eq!(
+            tool_action_shell_command_for_shell(
+                "omp",
+                ToolLifecycleAction::Install,
+                LifecycleCommandShell::Posix
+            )
+            .as_deref(),
+            Some(OMP_INSTALL_UNIX)
+        );
+        assert_eq!(
+            tool_action_shell_command_for_shell(
+                "omp",
+                ToolLifecycleAction::Update,
+                LifecycleCommandShell::Posix
+            )
+            .as_deref(),
+            Some(OMP_UPDATE_UNIX)
+        );
     }
 
     #[test]
@@ -5071,6 +5207,20 @@ mod tests {
             .filter(|path| path.as_path() == Path::new("/home/tester/.bun/bin"))
             .count();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn omp_extra_search_paths_include_official_installer_locations() {
+        let paths = omp_extra_search_paths(
+            Some(std::ffi::OsString::from("/custom/omp/bin")),
+            Some(Path::new("C:/Users/test/AppData/Local")),
+        );
+
+        assert_eq!(paths[0], PathBuf::from("/custom/omp/bin"));
+        assert_eq!(
+            paths[1],
+            PathBuf::from("C:/Users/test/AppData/Local").join("omp")
+        );
     }
 
     #[test]

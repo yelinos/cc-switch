@@ -284,6 +284,8 @@ export interface VisibleApps {
   opencode: boolean;
   openclaw: boolean;
   hermes: boolean;
+  pi: boolean;
+  omp: boolean;
 }
 
 // WebDAV 同步状态
@@ -403,6 +405,10 @@ export interface Settings {
   openclawConfigDir?: string;
   // 覆盖 Hermes 配置目录（可选）
   hermesConfigDir?: string;
+  // 覆盖 Pi agent 配置目录（可选）
+  piConfigDir?: string;
+  // 覆盖 Oh My Pi agent 配置目录（可选）
+  ompConfigDir?: string;
 
   // ===== 当前供应商 ID（设备级）=====
   // 当前 Claude 供应商 ID（优先于数据库 is_current）
@@ -495,6 +501,7 @@ export interface McpApps {
   opencode: boolean;
   openclaw: boolean;
   hermes: boolean;
+  omp: boolean;
 }
 
 // MCP 服务器条目（v3.7.0 统一结构）
@@ -538,6 +545,8 @@ export interface UniversalProviderApps {
   claude: boolean;
   codex: boolean;
   gemini: boolean;
+  pi: boolean;
+  omp: boolean;
 }
 
 // Claude 模型配置
@@ -559,11 +568,17 @@ export interface GeminiModelConfig {
   model?: string;
 }
 
+export interface PiFamilyModelConfig {
+  model?: string;
+}
+
 // 各应用的模型配置
 export interface UniversalProviderModels {
   claude?: ClaudeModelConfig;
   codex?: CodexModelConfig;
   gemini?: GeminiModelConfig;
+  pi?: PiFamilyModelConfig;
+  omp?: PiFamilyModelConfig;
 }
 
 // 统一供应商（跨应用共享配置）
