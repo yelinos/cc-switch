@@ -1252,8 +1252,10 @@ fn try_get_version_wsl(
         return ShellProbe::NotFound(format!("[WSL:{distro}] invalid distro name"));
     }
 
-    // 构建 Shell 脚本检测逻辑
-    let (shell, flag, cmd) = if let Some(shell) = force_shell {
+    // 构建 Shell 脚本检测逻辑。登录 shell 可能没有加载实际安装 CLI 的 Node
+    // 管理器（例如默认 zsh，而 nvm 只配置在 bash 中），因此 shell 探测失败后
+    // 还要扫描 WSL 用户目录里的常见 CLI 入口。
+    let (shell, flag, shell_probe) = if let Some(shell) = force_shell {
         // Defensive validation: never allow an arbitrary executable name here.
         if !is_valid_shell(shell) {
             return ShellProbe::NotFound(format!("[WSL:{distro}] invalid shell: {shell}"));
@@ -1270,7 +1272,7 @@ fn try_get_version_wsl(
 
         (shell.to_string(), flag, format!("{tool} --version"))
     } else {
-        let cmd = if let Some(flag) = force_shell_flag {
+        let shell_probe = if let Some(flag) = force_shell_flag {
             if !is_valid_shell_flag(flag) {
                 return ShellProbe::NotFound(format!("[WSL:{distro}] invalid shell flag: {flag}"));
             }
@@ -1282,8 +1284,19 @@ fn try_get_version_wsl(
             )
         };
 
-        ("sh".to_string(), "-c", cmd)
+        ("sh".to_string(), "-c", shell_probe)
     };
+
+    let fallback_probe = build_wsl_common_path_version_probe(tool);
+    // 捕获并只输出 shell 命令的最后一行，避免 .zshrc/.bashrc 的欢迎图、neofetch
+    // 或其他版本号抢在 CLI 版本之前，被 extract_version 误识别。shell 探测失败时
+    // 丢弃其噪音，仅保留 common-path fallback 的真实输出/诊断。
+    let cmd = format!(
+        "cc_output=$({shell_probe} 2>&1); cc_status=$?; \
+         if [ \"$cc_status\" -eq 0 ] && [ -n \"$cc_output\" ]; then \
+           printf '%s\\n' \"$cc_output\" | tail -n 1; exit 0; \
+         fi; {fallback_probe}"
+    );
 
     let output = Command::new("wsl.exe")
         .args(["-d", distro, "--", &shell, flag, &cmd])
@@ -1321,6 +1334,41 @@ fn try_get_version_wsl(
         }
         Err(e) => ShellProbe::NotFound(format!("[WSL:{distro}] exec failed: {e}")),
     }
+}
+
+/// WSL 登录 shell 未暴露 CLI 时，扫描常见的用户级安装目录。
+///
+/// GUI 进程经 `wsl.exe` 启动的 shell 不保证加载用户实际使用的 shell 配置；最常见
+/// 的漏检是 CLI 位于 nvm/mise/fnm/Volta 的 Node bin 目录。为候选入口临时补上
+/// 同级目录到 PATH，也能让 `#!/usr/bin/env node` 正确找到配套 Node。
+#[cfg(target_os = "windows")]
+fn build_wsl_common_path_version_probe(tool: &str) -> String {
+    debug_assert!(VALID_TOOLS.contains(&tool), "unexpected tool name: {tool}");
+
+    let candidates = [
+        format!("\"$HOME\"/.local/bin/{tool}"),
+        format!("\"$HOME\"/.npm-global/bin/{tool}"),
+        format!("\"$HOME\"/n/bin/{tool}"),
+        format!("\"$HOME\"/.volta/bin/{tool}"),
+        format!("\"$HOME\"/.local/share/mise/shims/{tool}"),
+        format!("\"$HOME\"/.asdf/shims/{tool}"),
+        format!("\"$HOME\"/.bun/bin/{tool}"),
+        format!("\"$HOME\"/.local/share/pnpm/{tool}"),
+        format!("\"$HOME\"/.nvm/versions/node/*/bin/{tool}"),
+        format!("\"$HOME\"/.local/share/mise/installs/node/*/bin/{tool}"),
+        format!("\"$HOME\"/.local/state/fnm_multishells/*/bin/{tool}"),
+    ]
+    .join(" ");
+
+    format!(
+        "cc_found=; \
+         for cc_candidate in {candidates}; do \
+           [ -x \"$cc_candidate\" ] || continue; \
+           cc_found=1; cc_bin_dir=${{cc_candidate%/*}}; \
+           PATH=\"$cc_bin_dir:$PATH\" \"$cc_candidate\" --version && exit 0; \
+         done; \
+         [ -n \"$cc_found\" ] && exit 1; exit 127"
+    )
 }
 
 /// 非 Windows 平台的 WSL 版本检测存根
@@ -4420,6 +4468,39 @@ mod tests {
                 cmd,
                 "claude update || npm i -g @anthropic-ai/claude-code@latest"
             );
+        }
+
+        #[test]
+        fn wsl_version_fallback_scans_nvm_and_supplies_sibling_node_on_path() {
+            let probe = build_wsl_common_path_version_probe("pi");
+            assert!(
+                probe.contains("\"$HOME\"/.nvm/versions/node/*/bin/pi"),
+                "Pi installed by nvm must be discoverable: {probe}"
+            );
+            assert!(
+                probe.contains("cc_bin_dir=${cc_candidate%/*}")
+                    && probe.contains("PATH=\"$cc_bin_dir:$PATH\" \"$cc_candidate\" --version"),
+                "the matching Node bin must be prepended for env-node launchers: {probe}"
+            );
+        }
+
+        #[test]
+        fn wsl_version_fallback_covers_common_node_managers() {
+            let probe = build_wsl_common_path_version_probe("pi");
+            for expected in [
+                ".volta/bin/pi",
+                ".local/share/mise/shims/pi",
+                ".local/share/mise/installs/node/*/bin/pi",
+                ".local/state/fnm_multishells/*/bin/pi",
+                ".asdf/shims/pi",
+                ".bun/bin/pi",
+                ".local/share/pnpm/pi",
+            ] {
+                assert!(
+                    probe.contains(expected),
+                    "missing WSL fallback candidate {expected}: {probe}"
+                );
+            }
         }
     }
 
