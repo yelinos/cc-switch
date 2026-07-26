@@ -1297,9 +1297,14 @@ fn try_get_version_wsl(
            printf '%s\\n' \"$cc_output\" | tail -n 1; exit 0; \
          fi; {fallback_probe}"
     );
+    // wsl.exe 会在把 argv 交给目标命令前先经过一层 WSL shell expansion。
+    // 若直接传 `$()` / `$HOME` / `$cc_candidate`，它们会在 `sh -c` 真正执行前
+    // 被提前求值（循环变量此时为空），导致所有 WSL 工具统一报未安装。
+    // `\$` 在跨过 wsl.exe 边界时会还原成 `$`，再由目标 sh 按预期展开。
+    let transported_cmd = escape_wsl_exe_dollar_expansion(&cmd);
 
     let output = Command::new("wsl.exe")
-        .args(["-d", distro, "--", &shell, flag, &cmd])
+        .args(["-d", distro, "--", &shell, flag, &transported_cmd])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
 
@@ -1334,6 +1339,11 @@ fn try_get_version_wsl(
         }
         Err(e) => ShellProbe::NotFound(format!("[WSL:{distro}] exec failed: {e}")),
     }
+}
+
+#[cfg(target_os = "windows")]
+fn escape_wsl_exe_dollar_expansion(command: &str) -> String {
+    command.replace('$', "\\$")
 }
 
 /// WSL 登录 shell 未暴露 CLI 时，扫描常见的用户级安装目录。
@@ -4501,6 +4511,17 @@ mod tests {
                     "missing WSL fallback candidate {expected}: {probe}"
                 );
             }
+        }
+
+        #[test]
+        fn wsl_version_command_escapes_dollars_for_wsl_exe_transport() {
+            let command =
+                "cc_output=$(pi --version); cc_status=$?; PATH=\"$HOME/bin:$PATH\"; echo \"$cc_status\"";
+            let transported = escape_wsl_exe_dollar_expansion(command);
+            assert_eq!(
+                transported,
+                "cc_output=\\$(pi --version); cc_status=\\$?; PATH=\"\\$HOME/bin:\\$PATH\"; echo \"\\$cc_status\""
+            );
         }
     }
 
