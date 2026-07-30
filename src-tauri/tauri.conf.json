@@ -35,6 +35,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Pi Switch Contributors",
     "targets": "all",
     "createUpdaterArtifacts": false,
     "icon": [

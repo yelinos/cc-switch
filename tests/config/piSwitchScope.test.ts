@@ -51,6 +51,7 @@ describe("Pi Switch scope", () => {
     expect(packageManifest.name).toBe("pi-switch");
     expect(tauriConfig.productName).toBe("Pi Switch");
     expect(tauriConfig.identifier).toBe("io.piswitch.desktop");
+    expect(tauriConfig.bundle.publisher).toBe("Pi Switch Contributors");
     expect(tauriConfig.plugins["deep-link"].desktop.schemes).toEqual([
       "piswitch",
     ]);
