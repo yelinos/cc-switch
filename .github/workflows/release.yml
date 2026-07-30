@@ -132,9 +132,14 @@ jobs:
           }
 
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
-          $msi = Get-ChildItem -Path "$targetRoot/bundle" -Recurse -Filter *.msi |
-            Select-Object -First 1
-          if ($null -eq $msi) { throw 'MSI artifact not found' }
+          $msiCandidates = @(
+            Get-ChildItem -Path "$targetRoot/bundle" -Recurse -Filter 'Pi Switch*.msi'
+          )
+          if ($msiCandidates.Count -ne 1) {
+            throw "Expected exactly one Pi Switch MSI, found $($msiCandidates.Count)"
+          }
+          $msi = $msiCandidates[0]
+          & ./scripts/verify-windows-msi.ps1 -Path $msi.FullName
           Copy-Item $msi.FullName "release-assets/Pi-Switch-$version-Windows$suffix.msi"
 
           $exe = Join-Path $targetRoot 'pi-switch.exe'

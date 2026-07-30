@@ -46,7 +46,8 @@
     ],
     "windows": {
       "wix": {
-        "template": "wix/per-user-main.wxs"
+        "template": "wix/per-user-main.wxs",
+        "upgradeCode": "001b8e88-04ee-58e3-83f0-470563e2dffc"
       }
     },
     "macOS": {
