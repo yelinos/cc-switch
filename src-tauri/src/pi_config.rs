@@ -94,15 +94,16 @@ pub fn remove_openai_codex_oauth() -> Result<(), AppError> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn restrict_auth_file_permissions(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o600)) {
-            log::warn!("Failed to restrict Pi auth.json permissions: {error}");
-        }
+    use std::os::unix::fs::PermissionsExt;
+    if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o600)) {
+        log::warn!("Failed to restrict Pi auth.json permissions: {error}");
     }
 }
+
+#[cfg(not(unix))]
+fn restrict_auth_file_permissions(_path: &Path) {}
 
 /// Resolve Pi's passive session discovery directory using the same precedence
 /// available without CLI arguments:
