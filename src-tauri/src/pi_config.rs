@@ -45,6 +45,65 @@ pub fn get_pi_settings_path() -> PathBuf {
     get_pi_dir().join("settings.json")
 }
 
+/// Pi stores provider credentials in `auth.json` under the agent directory.
+pub fn get_pi_auth_path() -> PathBuf {
+    get_pi_dir().join("auth.json")
+}
+
+/// Persist an OpenAI Codex OAuth credential in Pi's native auth store while
+/// preserving credentials owned by every other provider.
+pub fn write_openai_codex_oauth(
+    access: &str,
+    refresh: &str,
+    expires: i64,
+    account_id: &str,
+) -> Result<(), AppError> {
+    let path = get_pi_auth_path();
+    let mut auth = read_json5_or_empty(&path)?;
+    let root = auth
+        .as_object_mut()
+        .ok_or_else(|| AppError::Config("Pi auth.json root must be an object".to_string()))?;
+    root.insert(
+        "openai-codex".to_string(),
+        json!({
+            "type": "oauth",
+            "access": access,
+            "refresh": refresh,
+            "expires": expires,
+            "accountId": account_id,
+        }),
+    );
+    write_json_file(&path, &auth)?;
+    restrict_auth_file_permissions(&path);
+    Ok(())
+}
+
+/// Remove only the OpenAI Codex credential managed by Pi Switch.
+pub fn remove_openai_codex_oauth() -> Result<(), AppError> {
+    let path = get_pi_auth_path();
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut auth = read_json5_or_empty(&path)?;
+    let root = auth
+        .as_object_mut()
+        .ok_or_else(|| AppError::Config("Pi auth.json root must be an object".to_string()))?;
+    root.remove("openai-codex");
+    write_json_file(&path, &auth)?;
+    restrict_auth_file_permissions(&path);
+    Ok(())
+}
+
+fn restrict_auth_file_permissions(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o600)) {
+            log::warn!("Failed to restrict Pi auth.json permissions: {error}");
+        }
+    }
+}
+
 /// Resolve Pi's passive session discovery directory using the same precedence
 /// available without CLI arguments:
 /// `PI_CODING_AGENT_SESSION_DIR` > global `settings.json.sessionDir` >

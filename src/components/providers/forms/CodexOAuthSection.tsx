@@ -38,10 +38,10 @@ interface CodexOAuthSectionProps {
 }
 
 /**
- * Codex OAuth 认证区块
+ * OpenAI Codex OAuth 认证区块。
  *
- * 通过 OpenAI Device Code 流程登录 ChatGPT Plus/Pro 账号，
- * 用于将 Claude Code 请求反代到 Codex 后端 API。
+ * 通过 OpenAI Device Code 流程登录 ChatGPT Plus/Pro/Team 账号，
+ * 并将默认账号凭据同步到 Pi 的原生 auth.json。
  */
 export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
   className,

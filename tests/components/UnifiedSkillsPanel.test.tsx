@@ -51,8 +51,8 @@ vi.mock("@/hooks/useSkills", () => ({
       {
         directory: "shared-skill",
         name: "Shared Skill",
-        description: "Imported from Grok Build",
-        foundIn: ["grokbuild"],
+        description: "Imported from Oh My Pi",
+        foundIn: ["omp"],
         path: "/tmp/shared-skill",
       },
     ],
@@ -82,8 +82,8 @@ describe("UnifiedSkillsPanel", () => {
         {
           directory: "shared-skill",
           name: "Shared Skill",
-          description: "Imported from Grok Build",
-          foundIn: ["grokbuild"],
+          description: "Imported from Oh My Pi",
+          foundIn: ["omp"],
           path: "/tmp/shared-skill",
         },
       ],
@@ -103,7 +103,7 @@ describe("UnifiedSkillsPanel", () => {
       <UnifiedSkillsPanel
         ref={ref}
         onOpenDiscovery={() => {}}
-        currentApp="claude"
+        currentApp="pi"
       />,
     );
 
@@ -125,7 +125,7 @@ describe("UnifiedSkillsPanel", () => {
       expect(importSkillsMock).toHaveBeenCalledWith([
         {
           directory: "shared-skill",
-          apps: expect.objectContaining({ grokbuild: true }),
+          apps: { pi: false, omp: true },
         },
       ]);
     });

@@ -82,31 +82,31 @@ jobs:
           if ($null -eq $msi) {
             throw 'Windows x64 MSI was not generated'
           }
-          Copy-Item $msi.FullName (Join-Path $artifactDir 'CC-Switch-Windows-x64.msi')
+          Copy-Item $msi.FullName (Join-Path $artifactDir 'Pi-Switch-Windows-x64.msi')
 
-          $exePath = 'src-tauri/target/release/cc-switch.exe'
+          $exePath = 'src-tauri/target/release/pi-switch.exe'
           if (-not (Test-Path $exePath)) {
             throw 'Windows x64 executable was not generated'
           }
 
-          $portableDir = Join-Path $artifactDir 'CC-Switch-Portable'
+          $portableDir = Join-Path $artifactDir 'Pi-Switch-Portable'
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
           Copy-Item $exePath $portableDir
           @(
-            '# CC Switch portable build marker'
+            '# Pi Switch portable build marker'
             'portable=true'
           ) | Set-Content -Path (Join-Path $portableDir 'portable.ini') -Encoding utf8
 
           Compress-Archive `
             -Path "$portableDir/*" `
-            -DestinationPath (Join-Path $artifactDir 'CC-Switch-Windows-x64-Portable.zip') `
+            -DestinationPath (Join-Path $artifactDir 'Pi-Switch-Windows-x64-Portable.zip') `
             -Force
           Remove-Item -Path $portableDir -Recurse -Force
 
       - name: Upload Windows test packages
         uses: actions/upload-artifact@v7
         with:
-          name: cc-switch-windows-x64-${{ github.run_number }}
+          name: pi-switch-windows-x64-${{ github.run_number }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 7

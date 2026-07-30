@@ -264,14 +264,12 @@ mod tests {
     #[test]
     fn script_values_override_provider_credentials() {
         let provider = provider_with_settings(json!({
-            "env": {
-                "ANTHROPIC_AUTH_TOKEN": "provider-key",
-                "ANTHROPIC_BASE_URL": "https://provider.example.com/"
-            }
+            "apiKey": "provider-key",
+            "baseUrl": "https://provider.example.com/"
         }));
 
         let (api_key, base_url) = resolve_script_credentials(
-            &AppType::Claude,
+            &AppType::Pi,
             &provider,
             Some(" script-key "),
             Some(" https://script.example.com/ "),
@@ -283,37 +281,13 @@ mod tests {
     #[test]
     fn empty_script_values_fall_back_to_provider_credentials() {
         let provider = provider_with_settings(json!({
-            "env": {
-                "ANTHROPIC_AUTH_TOKEN": "provider-key",
-                "ANTHROPIC_BASE_URL": "https://provider.example.com/"
-            }
+            "apiKey": "provider-key",
+            "baseUrl": "https://provider.example.com/"
         }));
 
         let (api_key, base_url) =
-            resolve_script_credentials(&AppType::Claude, &provider, Some(""), None);
+            resolve_script_credentials(&AppType::Omp, &provider, Some(""), None);
         assert_eq!(api_key, "provider-key");
         assert_eq!(base_url, "https://provider.example.com");
-    }
-
-    #[test]
-    fn codex_fallback_reads_auth_and_config_toml() {
-        let provider = provider_with_settings(json!({
-            "auth": {
-                "OPENAI_API_KEY": "openai-key"
-            },
-            "config": r#"model_provider = "azure"
-
-[model_providers.azure]
-base_url = "https://azure.example.com/v1/"
-
-[model_providers.other]
-base_url = "https://other.example.com/v1"
-"#
-        }));
-
-        let (api_key, base_url) =
-            resolve_script_credentials(&AppType::Codex, &provider, None, None);
-        assert_eq!(api_key, "openai-key");
-        assert_eq!(base_url, "https://azure.example.com/v1");
     }
 }

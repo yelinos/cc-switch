@@ -7,7 +7,7 @@ use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use std::time::Duration;
 
 use crate::error::AppError;
-use crate::proxy::http_client;
+use crate::http_client;
 use futures::StreamExt;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
@@ -477,7 +477,7 @@ mod tests {
         let url = build_remote_url(
             "https://dav.example.com/remote.php/dav/files/demo/",
             &[
-                "cc switch-sync".to_string(),
+                "pi-switch-sync".to_string(),
                 "v2".to_string(),
                 "db-v6".to_string(),
                 "default profile".to_string(),
@@ -487,9 +487,9 @@ mod tests {
         .unwrap();
         assert_eq!(
             url,
-            "https://dav.example.com/remote.php/dav/files/demo/cc%20switch-sync/v2/db-v6/default%20profile/manifest.json"
+            "https://dav.example.com/remote.php/dav/files/demo/pi-switch-sync/v2/db-v6/default%20profile/manifest.json"
         );
-        assert!(!url.contains("//cc"), "should not have double-slash");
+        assert!(!url.contains("demo//"), "should not have double-slash");
     }
 
     #[test]

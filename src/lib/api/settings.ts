@@ -19,13 +19,6 @@ export interface WebDavTestResult {
   message?: string;
 }
 
-export interface CodexUnifyHistoryRestoreResult {
-  restoredJsonlFiles: number;
-  restoredStateRows: number;
-  /** 还原被跳过的原因（如当前目录没有账本）；存在时不应报成功 */
-  skippedReason?: string;
-}
-
 export interface WebDavSyncResult {
   status: string;
 }
@@ -39,26 +32,8 @@ export const settingsApi = {
     return await invoke("save_settings", { settings });
   },
 
-  /** 是否存在统一 Codex 会话历史的迁移备份（关闭弹窗据此显示"恢复备份"勾选） */
-  async hasCodexUnifyHistoryBackup(): Promise<boolean> {
-    return await invoke("has_codex_unify_history_backup");
-  },
-
-  /** 按迁移备份账本把当时迁入共享桶的官方会话还原回 openai 桶（幂等） */
-  async restoreCodexUnifiedHistory(): Promise<CodexUnifyHistoryRestoreResult> {
-    return await invoke("restore_codex_unified_history");
-  },
-
   async restart(): Promise<boolean> {
     return await invoke("restart_app");
-  },
-
-  async installUpdateAndRestart(): Promise<boolean> {
-    return await invoke("install_update_and_restart");
-  },
-
-  async checkUpdates(): Promise<void> {
-    await invoke("check_for_updates");
   },
 
   async isPortable(): Promise<boolean> {
@@ -81,10 +56,6 @@ export const settingsApi = {
     return await invoke("pick_directory", { defaultPath });
   },
 
-  async getClaudeCodeConfigPath(): Promise<string> {
-    return await invoke("get_claude_code_config_path");
-  },
-
   async getAppConfigPath(): Promise<string> {
     return await invoke("get_app_config_path");
   },
@@ -99,21 +70,6 @@ export const settingsApi = {
 
   async setAppConfigDirOverride(path: string | null): Promise<boolean> {
     return await invoke("set_app_config_dir_override", { path });
-  },
-
-  async applyClaudePluginConfig(options: {
-    official: boolean;
-  }): Promise<boolean> {
-    const { official } = options;
-    return await invoke("apply_claude_plugin_config", { official });
-  },
-
-  async applyClaudeOnboardingSkip(): Promise<boolean> {
-    return await invoke("apply_claude_onboarding_skip");
-  },
-
-  async clearClaudeOnboardingSkip(): Promise<boolean> {
-    return await invoke("clear_claude_onboarding_skip");
   },
 
   async saveFileDialog(defaultName: string): Promise<string | null> {
@@ -276,22 +232,6 @@ export const settingsApi = {
     return await invoke("probe_tool_installations", { tools });
   },
 
-  async getRectifierConfig(): Promise<RectifierConfig> {
-    return await invoke("get_rectifier_config");
-  },
-
-  async setRectifierConfig(config: RectifierConfig): Promise<boolean> {
-    return await invoke("set_rectifier_config", { config });
-  },
-
-  async getOptimizerConfig(): Promise<OptimizerConfig> {
-    return await invoke("get_optimizer_config");
-  },
-
-  async setOptimizerConfig(config: OptimizerConfig): Promise<boolean> {
-    return await invoke("set_optimizer_config", { config });
-  },
-
   async getLogConfig(): Promise<LogConfig> {
     return await invoke("get_log_config");
   },
@@ -319,20 +259,6 @@ export interface ToolInstallationReport {
   needs_confirmation: boolean;
   command: string;
   anchored: boolean;
-}
-
-export interface RectifierConfig {
-  enabled: boolean;
-  requestThinkingSignature: boolean;
-  requestThinkingBudget: boolean;
-  requestMediaFallback: boolean;
-  requestMediaHeuristic: boolean;
-}
-
-export interface OptimizerConfig {
-  enabled: boolean;
-  thinkingOptimizer: boolean;
-  cacheInjection: boolean;
 }
 
 export interface LogConfig {

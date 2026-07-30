@@ -1,7 +1,7 @@
 //! Oh My Pi configuration support.
 //!
 //! Custom providers live in `models.yml`; the default model role lives in
-//! `config.yml`. Unknown top-level fields are retained when CC Switch writes.
+//! `config.yml`. Unknown top-level fields are retained when Pi Switch writes.
 
 use crate::config::{atomic_write, get_home_dir, write_json_file};
 use crate::error::AppError;

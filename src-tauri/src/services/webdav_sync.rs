@@ -209,10 +209,7 @@ async fn find_remote_snapshot(
     settings: &WebDavSyncSettings,
     auth: &WebDavAuth,
 ) -> Result<Option<RemoteSnapshot>, AppError> {
-    if let Some(snapshot) = fetch_remote_snapshot(settings, auth, RemoteLayout::Current).await? {
-        return Ok(Some(snapshot));
-    }
-    fetch_remote_snapshot(settings, auth, RemoteLayout::Legacy).await
+    fetch_remote_snapshot(settings, auth, RemoteLayout::Current).await
 }
 
 async fn fetch_remote_snapshot(
@@ -275,13 +272,11 @@ async fn download_and_verify(
 
 // ─── Remote path helpers ─────────────────────────────────────
 
-fn remote_dir_segments(settings: &WebDavSyncSettings, layout: RemoteLayout) -> Vec<String> {
+fn remote_dir_segments(settings: &WebDavSyncSettings, _layout: RemoteLayout) -> Vec<String> {
     let mut segs = Vec::new();
     segs.extend(path_segments(&settings.remote_root).map(str::to_string));
     segs.push(format!("v{PROTOCOL_VERSION}"));
-    if layout == RemoteLayout::Current {
-        segs.push(format!("db-v{DB_COMPAT_VERSION}"));
-    }
+    segs.push(format!("db-v{DB_COMPAT_VERSION}"));
     segs.extend(path_segments(&settings.profile).map(str::to_string));
     segs
 }
@@ -314,22 +309,11 @@ mod tests {
     #[test]
     fn remote_dir_segments_uses_current_layout() {
         let settings = WebDavSyncSettings {
-            remote_root: "cc-switch-sync".to_string(),
+            remote_root: "pi-switch-sync".to_string(),
             profile: "default".to_string(),
             ..WebDavSyncSettings::default()
         };
         let segs = remote_dir_segments(&settings, RemoteLayout::Current);
-        assert_eq!(segs, vec!["cc-switch-sync", "v2", "db-v6", "default"]);
-    }
-
-    #[test]
-    fn remote_dir_segments_uses_legacy_layout() {
-        let settings = WebDavSyncSettings {
-            remote_root: "cc-switch-sync".to_string(),
-            profile: "default".to_string(),
-            ..WebDavSyncSettings::default()
-        };
-        let segs = remote_dir_segments(&settings, RemoteLayout::Legacy);
-        assert_eq!(segs, vec!["cc-switch-sync", "v2", "default"]);
+        assert_eq!(segs, vec!["pi-switch-sync", "v2", "db-v1", "default"]);
     }
 }

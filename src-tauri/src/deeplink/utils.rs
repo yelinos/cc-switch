@@ -78,22 +78,3 @@ pub fn decode_base64_param(field: &str, raw: &str) -> Result<Vec<u8>, AppError> 
         last_error.unwrap_or_else(|| "未知错误".to_string())
     )))
 }
-
-/// Infer homepage URL from API endpoint
-///
-/// Examples:
-/// - https://api.anthropic.com/v1 → https://anthropic.com
-/// - https://api.openai.com/v1 → https://openai.com
-/// - https://api-test.company.com/v1 → https://company.com
-pub fn infer_homepage_from_endpoint(endpoint: &str) -> Option<String> {
-    let url = Url::parse(endpoint).ok()?;
-    let host = url.host_str()?;
-
-    // Remove common API prefixes
-    let clean_host = host
-        .strip_prefix("api.")
-        .or_else(|| host.strip_prefix("api-"))
-        .unwrap_or(host);
-
-    Some(format!("https://{clean_host}"))
-}

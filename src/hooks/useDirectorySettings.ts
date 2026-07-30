@@ -2,103 +2,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { homeDir, join } from "@tauri-apps/api/path";
-import { settingsApi, type AppId } from "@/lib/api";
-import type { SettingsFormState } from "./useSettingsForm";
+import { settingsApi } from "@/lib/api";
+import type { SettingsFormState } from "@/hooks/useSettingsForm";
 
-export type DirectoryAppId = Exclude<AppId, "claude-desktop">;
-type AppDirectoryKey =
-  | "claude"
-  | "codex"
-  | "gemini"
-  | "grokbuild"
-  | "opencode"
-  | "openclaw"
-  | "hermes"
-  | "pi"
-  | "omp";
-type DirectoryKey = "appConfig" | AppDirectoryKey;
+export type DirectoryAppId = "pi" | "omp";
+type DirectoryKey = "appConfig" | DirectoryAppId;
 
 export interface ResolvedDirectories {
   appConfig: string;
-  claude: string;
-  codex: string;
-  gemini: string;
-  grokbuild: string;
-  opencode: string;
-  openclaw: string;
-  hermes: string;
   pi: string;
   omp: string;
 }
 
-// Single source of truth for per-app directory metadata.
-const APP_DIRECTORY_META: Record<
+const META: Record<
   DirectoryAppId,
-  { key: AppDirectoryKey; defaultFolder: string }
+  { field: "piConfigDir" | "ompConfigDir"; folder: string }
 > = {
-  claude: { key: "claude", defaultFolder: ".claude" },
-  codex: { key: "codex", defaultFolder: ".codex" },
-  gemini: { key: "gemini", defaultFolder: ".gemini" },
-  grokbuild: { key: "grokbuild", defaultFolder: ".grok" },
-  opencode: { key: "opencode", defaultFolder: ".config/opencode" },
-  openclaw: { key: "openclaw", defaultFolder: ".openclaw" },
-  hermes: { key: "hermes", defaultFolder: ".hermes" },
-  pi: { key: "pi", defaultFolder: ".pi/agent" },
-  omp: { key: "omp", defaultFolder: ".omp/agent" },
+  pi: { field: "piConfigDir", folder: ".pi/agent" },
+  omp: { field: "ompConfigDir", folder: ".omp/agent" },
 };
 
-const DIRECTORY_KEY_TO_SETTINGS_FIELD: Record<
-  AppDirectoryKey,
-  keyof SettingsFormState
-> = {
-  claude: "claudeConfigDir",
-  codex: "codexConfigDir",
-  gemini: "geminiConfigDir",
-  grokbuild: "grokConfigDir",
-  opencode: "opencodeConfigDir",
-  openclaw: "openclawConfigDir",
-  hermes: "hermesConfigDir",
-  pi: "piConfigDir",
-  omp: "ompConfigDir",
-};
+const clean = (value?: string | null) => value?.trim() || undefined;
 
-const sanitizeDir = (value?: string | null): string | undefined => {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
-
-const computeDefaultAppConfigDir = async (): Promise<string | undefined> => {
-  try {
-    const home = await homeDir();
-    return await join(home, ".cc-switch");
-  } catch (error) {
-    console.error(
-      "[useDirectorySettings] Failed to resolve default app config dir",
-      error,
-    );
-    return undefined;
-  }
-};
-
-const computeDefaultConfigDir = async (
-  app: DirectoryAppId,
-): Promise<string | undefined> => {
-  try {
-    const home = await homeDir();
-    return await join(home, APP_DIRECTORY_META[app].defaultFolder);
-  } catch (error) {
-    console.error(
-      "[useDirectorySettings] Failed to resolve default config dir",
-      error,
-    );
-    return undefined;
-  }
-};
-
-export interface UseDirectorySettingsProps {
-  settings: SettingsFormState | null;
-  onUpdateSettings: (updates: Partial<SettingsFormState>) => void;
+async function defaultDir(key: DirectoryKey) {
+  const home = await homeDir();
+  return join(home, key === "appConfig" ? ".pi-switch" : META[key].folder);
 }
 
 export interface UseDirectorySettingsResult {
@@ -112,301 +40,107 @@ export interface UseDirectorySettingsResult {
   browseAppConfigDir: () => Promise<void>;
   resetDirectory: (app: DirectoryAppId) => Promise<void>;
   resetAppConfigDir: () => Promise<void>;
-  resetAllDirectories: (overrides?: ResolvedAppDirectoryOverrides) => void;
+  resetAllDirectories: (
+    overrides?: Partial<Record<DirectoryAppId, string | undefined>>,
+  ) => void;
 }
 
-export type ResolvedAppDirectoryOverrides = Partial<
-  Record<AppDirectoryKey, string | undefined>
->;
-
-/**
- * useDirectorySettings - 目录管理
- * 负责：
- * - appConfigDir 状态
- * - resolvedDirs 状态
- * - 目录选择（browse）
- * - 目录重置
- * - 默认值计算
- */
 export function useDirectorySettings({
-  settings,
   onUpdateSettings,
-}: UseDirectorySettingsProps): UseDirectorySettingsResult {
+}: {
+  settings: SettingsFormState | null;
+  onUpdateSettings: (updates: Partial<SettingsFormState>) => void;
+}): UseDirectorySettingsResult {
   const { t } = useTranslation();
-
-  const [appConfigDir, setAppConfigDir] = useState<string | undefined>(
-    undefined,
-  );
+  const [appConfigDir, setAppConfigDir] = useState<string>();
   const [resolvedDirs, setResolvedDirs] = useState<ResolvedDirectories>({
     appConfig: "",
-    claude: "",
-    codex: "",
-    gemini: "",
-    grokbuild: "",
-    opencode: "",
-    openclaw: "",
-    hermes: "",
     pi: "",
     omp: "",
   });
   const [isLoading, setIsLoading] = useState(true);
-
-  const defaultsRef = useRef<ResolvedDirectories>({
+  const defaults = useRef<ResolvedDirectories>({
     appConfig: "",
-    claude: "",
-    codex: "",
-    gemini: "",
-    grokbuild: "",
-    opencode: "",
-    openclaw: "",
-    hermes: "",
     pi: "",
     omp: "",
   });
-  const initialAppConfigDirRef = useRef<string | undefined>(undefined);
+  const initialAppConfigDir = useRef<string>();
 
-  // 加载目录信息
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
-
-    const load = async () => {
-      try {
-        const [
-          overrideRaw,
-          claudeDir,
-          codexDir,
-          geminiDir,
-          grokDir,
-          opencodeDir,
-          openclawDir,
-          hermesDir,
-          piDir,
-          ompDir,
-          defaultAppConfig,
-          defaultClaudeDir,
-          defaultCodexDir,
-          defaultGeminiDir,
-          defaultGrokDir,
-          defaultOpencodeDir,
-          defaultOpenclawDir,
-          defaultHermesDir,
-          defaultPiDir,
-          defaultOmpDir,
-        ] = await Promise.all([
-          settingsApi.getAppConfigDirOverride(),
-          settingsApi.getConfigDir("claude"),
-          settingsApi.getConfigDir("codex"),
-          settingsApi.getConfigDir("gemini"),
-          settingsApi.getConfigDir("grokbuild"),
-          settingsApi.getConfigDir("opencode"),
-          settingsApi.getConfigDir("openclaw"),
-          settingsApi.getConfigDir("hermes"),
-          settingsApi.getConfigDir("pi"),
-          settingsApi.getConfigDir("omp"),
-          computeDefaultAppConfigDir(),
-          computeDefaultConfigDir("claude"),
-          computeDefaultConfigDir("codex"),
-          computeDefaultConfigDir("gemini"),
-          computeDefaultConfigDir("grokbuild"),
-          computeDefaultConfigDir("opencode"),
-          computeDefaultConfigDir("openclaw"),
-          computeDefaultConfigDir("hermes"),
-          computeDefaultConfigDir("pi"),
-          computeDefaultConfigDir("omp"),
-        ]);
-
+    void Promise.all([
+      settingsApi.getAppConfigDirOverride(),
+      settingsApi.getConfigDir("pi"),
+      settingsApi.getConfigDir("omp"),
+      defaultDir("appConfig"),
+      defaultDir("pi"),
+      defaultDir("omp"),
+    ])
+      .then(([override, pi, omp, appDefault, piDefault, ompDefault]) => {
         if (!active) return;
-
-        const normalizedOverride = sanitizeDir(overrideRaw ?? undefined);
-
-        defaultsRef.current = {
-          appConfig: defaultAppConfig ?? "",
-          claude: defaultClaudeDir ?? "",
-          codex: defaultCodexDir ?? "",
-          gemini: defaultGeminiDir ?? "",
-          grokbuild: defaultGrokDir ?? "",
-          opencode: defaultOpencodeDir ?? "",
-          openclaw: defaultOpenclawDir ?? "",
-          hermes: defaultHermesDir ?? "",
-          pi: defaultPiDir ?? "",
-          omp: defaultOmpDir ?? "",
+        defaults.current = {
+          appConfig: appDefault,
+          pi: piDefault,
+          omp: ompDefault,
         };
-
-        setAppConfigDir(normalizedOverride);
-        initialAppConfigDirRef.current = normalizedOverride;
-
+        const normalized = clean(override);
+        setAppConfigDir(normalized);
+        initialAppConfigDir.current = normalized;
         setResolvedDirs({
-          appConfig: normalizedOverride ?? defaultsRef.current.appConfig,
-          claude: claudeDir || defaultsRef.current.claude,
-          codex: codexDir || defaultsRef.current.codex,
-          gemini: geminiDir || defaultsRef.current.gemini,
-          grokbuild: grokDir || defaultsRef.current.grokbuild,
-          opencode: opencodeDir || defaultsRef.current.opencode,
-          openclaw: openclawDir || defaultsRef.current.openclaw,
-          hermes: hermesDir || defaultsRef.current.hermes,
-          pi: piDir || defaultsRef.current.pi,
-          omp: ompDir || defaultsRef.current.omp,
+          appConfig: normalized ?? appDefault,
+          pi: pi || piDefault,
+          omp: omp || ompDefault,
         });
-      } catch (error) {
-        console.error(
-          "[useDirectorySettings] Failed to load directory info",
-          error,
-        );
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void load();
+      })
+      .catch((error) => console.error("Failed to load directories", error))
+      .finally(() => active && setIsLoading(false));
     return () => {
       active = false;
     };
   }, []);
 
-  const updateDirectoryState = useCallback(
+  const update = useCallback(
     (key: DirectoryKey, value?: string) => {
-      const sanitized = sanitizeDir(value);
-      if (key === "appConfig") {
-        setAppConfigDir(sanitized);
-      } else {
-        onUpdateSettings({
-          [DIRECTORY_KEY_TO_SETTINGS_FIELD[key]]: sanitized,
-        });
-      }
-
-      setResolvedDirs((prev) => {
-        const next = sanitized ?? defaultsRef.current[key];
-        // Same-ref early-return: unchanged value shouldn't cascade renders
-        // through the settings tree.
-        if (prev[key] === next) return prev;
-        return { ...prev, [key]: next };
-      });
+      const normalized = clean(value);
+      if (key === "appConfig") setAppConfigDir(normalized);
+      else onUpdateSettings({ [META[key].field]: normalized });
+      setResolvedDirs((current) => ({
+        ...current,
+        [key]: normalized ?? defaults.current[key],
+      }));
     },
     [onUpdateSettings],
   );
 
-  const updateAppConfigDir = useCallback(
-    (value?: string) => {
-      updateDirectoryState("appConfig", value);
-    },
-    [updateDirectoryState],
-  );
-
-  const updateDirectory = useCallback(
-    (app: DirectoryAppId, value?: string) => {
-      updateDirectoryState(APP_DIRECTORY_META[app].key, value);
-    },
-    [updateDirectoryState],
-  );
-
-  const browseDirectory = useCallback(
-    async (app: DirectoryAppId) => {
-      const key = APP_DIRECTORY_META[app].key;
-      const settingsField = DIRECTORY_KEY_TO_SETTINGS_FIELD[key];
-      const currentValue =
-        (settings?.[settingsField] as string | undefined) ?? resolvedDirs[key];
-
+  const browse = useCallback(
+    async (key: DirectoryKey) => {
       try {
-        const picked = await settingsApi.selectConfigDirectory(currentValue);
-        const sanitized = sanitizeDir(picked ?? undefined);
-        if (!sanitized) return;
-        updateDirectoryState(key, sanitized);
-      } catch (error) {
-        console.error("[useDirectorySettings] Failed to pick directory", error);
-        toast.error(
-          t("settings.selectFileFailed", {
-            defaultValue: "选择目录失败",
-          }),
+        const selected = await settingsApi.selectConfigDirectory(
+          resolvedDirs[key],
         );
+        if (selected) update(key, selected);
+      } catch (error) {
+        console.error("Failed to select directory", error);
+        toast.error(t("settings.advanced.configDir.selectFailed"));
       }
     },
-    [settings, resolvedDirs, t, updateDirectoryState],
-  );
-
-  const browseAppConfigDir = useCallback(async () => {
-    const currentValue = appConfigDir ?? resolvedDirs.appConfig;
-    try {
-      const picked = await settingsApi.selectConfigDirectory(currentValue);
-      const sanitized = sanitizeDir(picked ?? undefined);
-      if (!sanitized) return;
-      updateDirectoryState("appConfig", sanitized);
-    } catch (error) {
-      console.error(
-        "[useDirectorySettings] Failed to pick app config directory",
-        error,
-      );
-      toast.error(
-        t("settings.selectFileFailed", {
-          defaultValue: "选择目录失败",
-        }),
-      );
-    }
-  }, [appConfigDir, resolvedDirs.appConfig, t, updateDirectoryState]);
-
-  const resetDirectory = useCallback(
-    async (app: DirectoryAppId) => {
-      const key = APP_DIRECTORY_META[app].key;
-      if (!defaultsRef.current[key]) {
-        const fallback = await computeDefaultConfigDir(app);
-        if (fallback) {
-          defaultsRef.current = {
-            ...defaultsRef.current,
-            [key]: fallback,
-          };
-        }
-      }
-      updateDirectoryState(key, undefined);
-    },
-    [updateDirectoryState],
-  );
-
-  const resetAppConfigDir = useCallback(async () => {
-    if (!defaultsRef.current.appConfig) {
-      const fallback = await computeDefaultAppConfigDir();
-      if (fallback) {
-        defaultsRef.current = {
-          ...defaultsRef.current,
-          appConfig: fallback,
-        };
-      }
-    }
-    updateDirectoryState("appConfig", undefined);
-  }, [updateDirectoryState]);
-
-  const resetAllDirectories = useCallback(
-    (overrides?: ResolvedAppDirectoryOverrides) => {
-      setAppConfigDir(initialAppConfigDirRef.current);
-      setResolvedDirs({
-        appConfig:
-          initialAppConfigDirRef.current ?? defaultsRef.current.appConfig,
-        claude: overrides?.claude ?? defaultsRef.current.claude,
-        codex: overrides?.codex ?? defaultsRef.current.codex,
-        gemini: overrides?.gemini ?? defaultsRef.current.gemini,
-        grokbuild: overrides?.grokbuild ?? defaultsRef.current.grokbuild,
-        opencode: overrides?.opencode ?? defaultsRef.current.opencode,
-        openclaw: overrides?.openclaw ?? defaultsRef.current.openclaw,
-        hermes: overrides?.hermes ?? defaultsRef.current.hermes,
-        pi: overrides?.pi ?? defaultsRef.current.pi,
-        omp: overrides?.omp ?? defaultsRef.current.omp,
-      });
-    },
-    [],
+    [resolvedDirs, t, update],
   );
 
   return {
     appConfigDir,
     resolvedDirs,
     isLoading,
-    initialAppConfigDir: initialAppConfigDirRef.current,
-    updateDirectory,
-    updateAppConfigDir,
-    browseDirectory,
-    browseAppConfigDir,
-    resetDirectory,
-    resetAppConfigDir,
-    resetAllDirectories,
+    initialAppConfigDir: initialAppConfigDir.current,
+    updateDirectory: (app, value) => update(app, value),
+    updateAppConfigDir: (value) => update("appConfig", value),
+    browseDirectory: (app) => browse(app),
+    browseAppConfigDir: () => browse("appConfig"),
+    resetDirectory: async (app) => update(app),
+    resetAppConfigDir: async () => update("appConfig"),
+    resetAllDirectories: (overrides = {}) => {
+      update("pi", overrides.pi);
+      update("omp", overrides.omp);
+    },
   };
 }

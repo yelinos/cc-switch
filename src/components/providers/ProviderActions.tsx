@@ -6,9 +6,7 @@ import {
   Edit,
   Loader2,
   Minus,
-  Play,
   Plus,
-  Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -22,8 +20,6 @@ interface ProviderActionsProps {
   isCurrent: boolean;
   isInConfig?: boolean;
   isTesting?: boolean;
-  isProxyTakeover?: boolean;
-  isOmo?: boolean;
   onSwitch: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
@@ -31,38 +27,14 @@ interface ProviderActionsProps {
   onConfigureUsage?: () => void;
   onDelete: () => void;
   onRemoveFromConfig?: () => void;
-  onDisableOmo?: () => void;
-  onOpenTerminal?: () => void;
-  isAutoFailoverEnabled?: boolean;
-  isInFailoverQueue?: boolean;
-  onToggleFailover?: (enabled: boolean) => void;
-  isOfficialBlockedByProxy?: boolean;
-  // Hermes v12+ providers: dict overlay — edit/delete must go through Web UI
-  isReadOnly?: boolean;
-  // OpenClaw: default model
   isDefaultModel?: boolean;
   onSetAsDefault?: () => void;
 }
 
-// 主按钮的呈现状态。title 用于 disabled 态向用户解释为何不可点击；
-// 因 Button 基类带 disabled:pointer-events-none，title 必须挂在外层非禁用
-// 的 wrapper 上才会在 hover 时显示（见下方 <span> 包裹）。
-interface MainButtonState {
-  disabled: boolean;
-  variant: "default" | "secondary";
-  className: string;
-  icon: JSX.Element;
-  text: string;
-  title?: string;
-}
-
 export function ProviderActions({
-  appId,
   isCurrent,
   isInConfig = false,
   isTesting,
-  isProxyTakeover = false,
-  isOmo = false,
   onSwitch,
   onEdit,
   onDuplicate,
@@ -70,256 +42,90 @@ export function ProviderActions({
   onConfigureUsage,
   onDelete,
   onRemoveFromConfig,
-  onDisableOmo,
-  onOpenTerminal,
-  isAutoFailoverEnabled = false,
-  isInFailoverQueue = false,
-  onToggleFailover,
-  isOfficialBlockedByProxy = false,
-  isReadOnly = false,
-  // OpenClaw: default model
   isDefaultModel = false,
   onSetAsDefault,
 }: ProviderActionsProps) {
   const { t } = useTranslation();
+  const active = isCurrent || isDefaultModel;
   const iconButtonClass = "h-8 w-8 p-1";
-
-  // 累加模式应用（OpenCode 非 OMO / OpenClaw / Hermes）
-  const isAdditiveMode =
-    (appId === "opencode" && !isOmo) ||
-    appId === "openclaw" ||
-    appId === "hermes" ||
-    appId === "pi" ||
-    appId === "omp";
-
-  // 故障转移模式下的按钮逻辑（累加模式和 OMO 应用不支持故障转移）
-  const isFailoverMode =
-    !isAdditiveMode && !isOmo && isAutoFailoverEnabled && onToggleFailover;
-
-  const handleMainButtonClick = () => {
-    if (isOmo) {
-      if (isCurrent) {
-        onDisableOmo?.();
-      } else {
-        onSwitch();
-      }
-    } else if (isAdditiveMode) {
-      // 累加模式：切换配置状态（添加/移除）
-      if (isInConfig) {
-        if (onRemoveFromConfig) {
-          onRemoveFromConfig();
-        } else {
-          onDelete();
-        }
-      } else {
-        onSwitch(); // 添加到配置
-      }
-    } else if (isFailoverMode) {
-      onToggleFailover(!isInFailoverQueue);
-    } else {
-      onSwitch();
-    }
-  };
-
-  const getMainButtonState = (): MainButtonState => {
-    if (isOmo) {
-      if (isCurrent) {
-        return {
-          disabled: false,
-          variant: "secondary" as const,
-          className:
-            "bg-gray-200 text-muted-foreground hover:bg-gray-200 hover:text-muted-foreground dark:bg-gray-700 dark:hover:bg-gray-700",
-          icon: <Check className="h-4 w-4" />,
-          text: t("provider.inUse"),
-        };
-      }
-      return {
-        disabled: false,
-        variant: "default" as const,
-        className: "",
-        icon: <Play className="h-4 w-4" />,
-        text: t("provider.enable"),
-      };
-    }
-
-    // 累加模式（OpenCode 非 OMO / OpenClaw）
-    if (isAdditiveMode) {
-      if (isInConfig) {
-        return {
-          disabled: isDefaultModel === true,
-          variant: "secondary" as const,
-          className: cn(
-            "bg-orange-100 text-orange-600 hover:bg-orange-200 dark:bg-orange-900/50 dark:text-orange-400 dark:hover:bg-orange-900/70",
-            isDefaultModel && "opacity-40 cursor-not-allowed",
-          ),
-          icon: <Minus className="h-4 w-4" />,
-          text: t("provider.removeFromConfig", { defaultValue: "移除" }),
-        };
-      }
-      return {
-        disabled: false,
-        variant: "default" as const,
-        className:
-          "bg-emerald-500 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-700",
-        icon: <Plus className="h-4 w-4" />,
-        text: t("provider.addToConfig", { defaultValue: "添加" }),
-      };
-    }
-
-    if (isFailoverMode) {
-      if (isInFailoverQueue) {
-        return {
-          disabled: false,
-          variant: "secondary" as const,
-          className:
-            "bg-blue-100 text-blue-600 hover:bg-blue-200 dark:bg-blue-900/50 dark:text-blue-400 dark:hover:bg-blue-900/70",
-          icon: <Check className="h-4 w-4" />,
-          text: t("failover.inQueue", { defaultValue: "已加入" }),
-        };
-      }
-      return {
-        disabled: false,
-        variant: "default" as const,
-        className:
-          "bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700",
-        icon: <Plus className="h-4 w-4" />,
-        text: t("failover.addQueue", { defaultValue: "加入" }),
-      };
-    }
-
-    if (isCurrent) {
-      return {
-        disabled: true,
-        variant: "secondary" as const,
-        className:
-          "bg-gray-200 text-muted-foreground hover:bg-gray-200 hover:text-muted-foreground dark:bg-gray-700 dark:hover:bg-gray-700",
-        icon: <Check className="h-4 w-4" />,
-        text: t("provider.inUse"),
-      };
-    }
-
-    if (isOfficialBlockedByProxy) {
-      return {
-        disabled: true,
-        variant: "default" as const,
-        className: "",
-        icon: <Play className="h-4 w-4" />,
-        text: t("provider.enable"),
-        title: t("provider.blockedByProxyHint"),
-      };
-    }
-
-    return {
-      disabled: false,
-      variant: "default" as const,
-      className: isProxyTakeover
-        ? "bg-emerald-500 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-700"
-        : "",
-      icon: <Play className="h-4 w-4" />,
-      text: t("provider.enable"),
-    };
-  };
-
-  const buttonState = getMainButtonState();
-
-  const canDelete =
-    !isReadOnly && (isOmo || isAdditiveMode ? true : !isCurrent);
-  const readOnlyHint = t("provider.managedByHermesHint", {
-    defaultValue: "由 Hermes 管理，请在 Hermes Web UI 中编辑",
-  });
 
   return (
     <div className="flex items-center gap-1.5">
-      {(appId === "openclaw" ||
-        appId === "hermes" ||
-        appId === "pi" ||
-        appId === "omp") &&
-        isInConfig &&
-        onSetAsDefault &&
-        (() => {
-          const activeLabel =
-            appId === "hermes" || appId === "pi" || appId === "omp"
-              ? t("provider.inUse", { defaultValue: "已在用" })
-              : t("provider.isDefault", { defaultValue: "当前默认" });
-          const inactiveLabel =
-            appId === "hermes" || appId === "pi" || appId === "omp"
-              ? t("provider.enable", { defaultValue: "启用" })
-              : t("provider.setAsDefault", { defaultValue: "设为默认" });
-          return (
-            <Button
-              size="sm"
-              variant={isDefaultModel ? "secondary" : "default"}
-              onClick={isDefaultModel ? undefined : onSetAsDefault}
-              disabled={isDefaultModel}
-              className={cn(
-                "w-fit px-2.5",
-                isDefaultModel
-                  ? "bg-gray-200 text-muted-foreground dark:bg-gray-700 opacity-60 cursor-not-allowed"
-                  : "bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700",
-              )}
-            >
-              <Zap className="h-4 w-4" />
-              {isDefaultModel ? activeLabel : inactiveLabel}
-            </Button>
-          );
-        })()}
-
-      {/* wrapper span 承接 hover：disabled 按钮自身 pointer-events:none，
-          原生 title 与 cursor 都必须挂在未禁用的外层元素上才会生效 */}
-      <span
-        title={buttonState.title}
-        className={cn(
-          "inline-flex",
-          buttonState.disabled && "cursor-not-allowed",
-        )}
-      >
+      {isInConfig && onSetAsDefault && (
         <Button
           size="sm"
-          variant={buttonState.variant}
-          onClick={handleMainButtonClick}
-          disabled={buttonState.disabled}
-          className={cn("w-[4.5rem] px-2.5", buttonState.className)}
-        >
-          {buttonState.icon}
-          {buttonState.text}
-        </Button>
-      </span>
-
-      <div className="flex items-center gap-1">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={isReadOnly ? undefined : onEdit}
-          disabled={isReadOnly}
-          title={isReadOnly ? readOnlyHint : t("common.edit")}
+          variant={active ? "secondary" : "default"}
+          disabled={active}
+          onClick={active ? undefined : onSetAsDefault}
           className={cn(
-            iconButtonClass,
-            isReadOnly && "opacity-40 cursor-not-allowed text-muted-foreground",
+            "w-fit px-2.5",
+            active
+              ? "cursor-not-allowed bg-gray-200 text-muted-foreground opacity-60 dark:bg-gray-700"
+              : "bg-fuchsia-500 hover:bg-fuchsia-600 dark:bg-fuchsia-600 dark:hover:bg-fuchsia-700",
           )}
         >
-          <Edit className="h-4 w-4" />
+          {active ? <Check className="h-4 w-4" /> : <Zap className="h-4 w-4" />}
+          {active
+            ? t("provider.inUse")
+            : t("provider.enable", { defaultValue: "启用" })}
         </Button>
+      )}
 
+      {!isInConfig ? (
         <Button
-          size="icon"
-          variant="ghost"
-          onClick={onDuplicate}
-          title={t("provider.duplicate")}
-          className={iconButtonClass}
+          size="sm"
+          onClick={onSwitch}
+          className="w-[4.5rem] bg-emerald-500 px-2.5 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-700"
         >
-          <Copy className="h-4 w-4" />
+          <Plus className="h-4 w-4" />
+          {t("provider.addToConfig", { defaultValue: "添加" })}
         </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={onRemoveFromConfig}
+          disabled={!onRemoveFromConfig || active}
+          title={
+            active
+              ? t("provider.activeCannotRemove", {
+                  defaultValue: "当前 Provider 不能移除",
+                })
+              : undefined
+          }
+          className="w-[4.5rem] px-2.5"
+        >
+          <Minus className="h-4 w-4" />
+          {t("provider.removeFromConfig", { defaultValue: "移除" })}
+        </Button>
+      )}
 
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={onEdit}
+        title={t("common.edit")}
+        className={iconButtonClass}
+      >
+        <Edit className="h-4 w-4" />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={onDuplicate}
+        title={t("provider.duplicate")}
+        className={iconButtonClass}
+      >
+        <Copy className="h-4 w-4" />
+      </Button>
+      {onTest && (
         <Button
           size="icon"
           variant="ghost"
-          onClick={onTest || undefined}
+          onClick={onTest}
           disabled={isTesting}
-          title={t("provider.connectivityCheck", "检测连通")}
-          className={cn(
-            iconButtonClass,
-            !onTest && "opacity-40 cursor-not-allowed text-muted-foreground",
-          )}
+          title={t("provider.connectivityCheck", { defaultValue: "检测连通" })}
+          className={iconButtonClass}
         >
           {isTesting ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -327,50 +133,27 @@ export function ProviderActions({
             <Activity className="h-4 w-4" />
           )}
         </Button>
-
+      )}
+      {onConfigureUsage && (
         <Button
           size="icon"
           variant="ghost"
-          onClick={onConfigureUsage || undefined}
+          onClick={onConfigureUsage}
           title={t("provider.configureUsage")}
-          className={cn(
-            iconButtonClass,
-            !onConfigureUsage &&
-              "opacity-40 cursor-not-allowed text-muted-foreground",
-          )}
+          className={iconButtonClass}
         >
           <BarChart3 className="h-4 w-4" />
         </Button>
-
-        {onOpenTerminal && (
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={onOpenTerminal}
-            title={t("provider.openTerminal", "打开终端")}
-            className={cn(
-              iconButtonClass,
-              "hover:text-emerald-600 dark:hover:text-emerald-400",
-            )}
-          >
-            <Terminal className="h-4 w-4" />
-          </Button>
-        )}
-
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={canDelete ? onDelete : undefined}
-          title={isReadOnly ? readOnlyHint : t("common.delete")}
-          className={cn(
-            iconButtonClass,
-            canDelete && "hover:text-red-500 dark:hover:text-red-400",
-            !canDelete && "opacity-40 cursor-not-allowed text-muted-foreground",
-          )}
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      </div>
+      )}
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={onDelete}
+        title={t("common.delete")}
+        className={cn(iconButtonClass, "text-red-500 hover:text-red-600")}
+      >
+        <Trash2 className="h-4 w-4" />
+      </Button>
     </div>
   );
 }

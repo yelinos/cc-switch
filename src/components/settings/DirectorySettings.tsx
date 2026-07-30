@@ -3,10 +3,7 @@ import { FolderSearch, Undo2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
-import type { AppId } from "@/lib/api";
 import type { ResolvedDirectories } from "@/hooks/useSettings";
-
-type DirectoryAppId = Exclude<AppId, "claude-desktop">;
 
 interface DirectorySettingsProps {
   appConfigDir?: string;
@@ -14,18 +11,11 @@ interface DirectorySettingsProps {
   onAppConfigChange: (value?: string) => void;
   onBrowseAppConfig: () => Promise<void>;
   onResetAppConfig: () => Promise<void>;
-  claudeDir?: string;
-  codexDir?: string;
-  geminiDir?: string;
-  grokDir?: string;
-  opencodeDir?: string;
-  openclawDir?: string;
-  hermesDir?: string;
   piDir?: string;
   ompDir?: string;
-  onDirectoryChange: (app: DirectoryAppId, value?: string) => void;
-  onBrowseDirectory: (app: DirectoryAppId) => Promise<void>;
-  onResetDirectory: (app: DirectoryAppId) => Promise<void>;
+  onDirectoryChange: (app: "pi" | "omp", value?: string) => void;
+  onBrowseDirectory: (app: "pi" | "omp") => Promise<void>;
+  onResetDirectory: (app: "pi" | "omp") => Promise<void>;
 }
 
 export function DirectorySettings({
@@ -34,13 +24,6 @@ export function DirectorySettings({
   onAppConfigChange,
   onBrowseAppConfig,
   onResetAppConfig,
-  claudeDir,
-  codexDir,
-  geminiDir,
-  grokDir,
-  opencodeDir,
-  openclawDir,
-  hermesDir,
   piDir,
   ompDir,
   onDirectoryChange,
@@ -51,7 +34,6 @@ export function DirectorySettings({
 
   return (
     <div className="space-y-6">
-      {/* CC Switch 配置目录 - 独立区块 */}
       <section className="space-y-4">
         <header className="space-y-1">
           <h3 className="text-sm font-medium">{t("settings.appConfigDir")}</h3>
@@ -88,7 +70,6 @@ export function DirectorySettings({
         </div>
       </section>
 
-      {/* Claude/Codex 配置目录 - 独立区块 */}
       <section className="space-y-4">
         <header className="space-y-1">
           <h3 className="text-sm font-medium">
@@ -100,88 +81,11 @@ export function DirectorySettings({
         </header>
 
         <DirectoryInput
-          label={t("settings.claudeConfigDir")}
-          description={undefined}
-          value={claudeDir}
-          resolvedValue={resolvedDirs.claude}
-          placeholder={t("settings.browsePlaceholderClaude")}
-          onChange={(val) => onDirectoryChange("claude", val)}
-          onBrowse={() => onBrowseDirectory("claude")}
-          onReset={() => onResetDirectory("claude")}
-        />
-
-        <DirectoryInput
-          label={t("settings.codexConfigDir")}
-          description={undefined}
-          value={codexDir}
-          resolvedValue={resolvedDirs.codex}
-          placeholder={t("settings.browsePlaceholderCodex")}
-          onChange={(val) => onDirectoryChange("codex", val)}
-          onBrowse={() => onBrowseDirectory("codex")}
-          onReset={() => onResetDirectory("codex")}
-        />
-
-        <DirectoryInput
-          label={t("settings.geminiConfigDir")}
-          description={undefined}
-          value={geminiDir}
-          resolvedValue={resolvedDirs.gemini}
-          placeholder={t("settings.browsePlaceholderGemini")}
-          onChange={(val) => onDirectoryChange("gemini", val)}
-          onBrowse={() => onBrowseDirectory("gemini")}
-          onReset={() => onResetDirectory("gemini")}
-        />
-
-        <DirectoryInput
-          label={t("settings.grokConfigDir")}
-          description={undefined}
-          value={grokDir}
-          resolvedValue={resolvedDirs.grokbuild}
-          placeholder={t("settings.browsePlaceholderGrok")}
-          onChange={(val) => onDirectoryChange("grokbuild", val)}
-          onBrowse={() => onBrowseDirectory("grokbuild")}
-          onReset={() => onResetDirectory("grokbuild")}
-        />
-
-        <DirectoryInput
-          label={t("settings.opencodeConfigDir")}
-          description={undefined}
-          value={opencodeDir}
-          resolvedValue={resolvedDirs.opencode}
-          placeholder={t("settings.browsePlaceholderOpencode")}
-          onChange={(val) => onDirectoryChange("opencode", val)}
-          onBrowse={() => onBrowseDirectory("opencode")}
-          onReset={() => onResetDirectory("opencode")}
-        />
-
-        <DirectoryInput
-          label={t("settings.openclawConfigDir")}
-          description={undefined}
-          value={openclawDir}
-          resolvedValue={resolvedDirs.openclaw}
-          placeholder={t("settings.browsePlaceholderOpenclaw")}
-          onChange={(val) => onDirectoryChange("openclaw", val)}
-          onBrowse={() => onBrowseDirectory("openclaw")}
-          onReset={() => onResetDirectory("openclaw")}
-        />
-
-        <DirectoryInput
-          label={t("settings.hermesConfigDir")}
-          description={undefined}
-          value={hermesDir}
-          resolvedValue={resolvedDirs.hermes}
-          placeholder={t("settings.browsePlaceholderHermes")}
-          onChange={(val) => onDirectoryChange("hermes", val)}
-          onBrowse={() => onBrowseDirectory("hermes")}
-          onReset={() => onResetDirectory("hermes")}
-        />
-
-        <DirectoryInput
           label={t("settings.piConfigDir", { defaultValue: "Pi 配置目录" })}
           value={piDir}
           resolvedValue={resolvedDirs.pi}
           placeholder="~/.pi/agent"
-          onChange={(val) => onDirectoryChange("pi", val)}
+          onChange={(value) => onDirectoryChange("pi", value)}
           onBrowse={() => onBrowseDirectory("pi")}
           onReset={() => onResetDirectory("pi")}
         />
@@ -193,7 +97,7 @@ export function DirectorySettings({
           value={ompDir}
           resolvedValue={resolvedDirs.omp}
           placeholder="~/.omp/agent"
-          onChange={(val) => onDirectoryChange("omp", val)}
+          onChange={(value) => onDirectoryChange("omp", value)}
           onBrowse={() => onBrowseDirectory("omp")}
           onReset={() => onResetDirectory("omp")}
         />
@@ -204,7 +108,6 @@ export function DirectorySettings({
 
 interface DirectoryInputProps {
   label: string;
-  description?: string;
   value?: string;
   resolvedValue: string;
   placeholder?: string;
@@ -215,7 +118,6 @@ interface DirectoryInputProps {
 
 function DirectoryInput({
   label,
-  description,
   value,
   resolvedValue,
   placeholder,
@@ -231,12 +133,7 @@ function DirectoryInput({
 
   return (
     <div className="space-y-1.5">
-      <div className="space-y-1">
-        <p className="text-xs font-medium text-foreground">{label}</p>
-        {description ? (
-          <p className="text-xs text-muted-foreground">{description}</p>
-        ) : null}
-      </div>
+      <p className="text-xs font-medium text-foreground">{label}</p>
       <div className="flex items-center gap-2">
         <Input
           value={displayValue}

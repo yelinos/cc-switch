@@ -18,16 +18,6 @@ vi.mock("@/lib/api", () => ({
   settingsApi: {},
 }));
 
-vi.mock("@/hooks/useHermes", () => ({
-  invalidateHermesProviderCaches: vi.fn(),
-}));
-
-vi.mock("@/hooks/useOpenClaw", () => ({
-  openclawKeys: {
-    health: ["openclaw", "health"],
-  },
-}));
-
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (_key: string, options?: { defaultValue?: string }) =>
@@ -75,7 +65,7 @@ describe("useUpdateProviderMutation", () => {
   it("invalidates the updated provider usage query", async () => {
     const { wrapper, invalidateSpy } = createWrapper();
     const provider = createProvider({ id: "provider-b" });
-    const { result } = renderHook(() => useUpdateProviderMutation("codex"), {
+    const { result } = renderHook(() => useUpdateProviderMutation("pi"), {
       wrapper,
     });
 
@@ -83,12 +73,12 @@ describe("useUpdateProviderMutation", () => {
       await result.current.mutateAsync({ provider });
     });
 
-    expect(apiMocks.update).toHaveBeenCalledWith(provider, "codex", undefined);
+    expect(apiMocks.update).toHaveBeenCalledWith(provider, "pi", undefined);
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ["providers", "codex"],
+      queryKey: ["providers", "pi"],
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: usageKeys.script("provider-b", "codex"),
+      queryKey: usageKeys.script("provider-b", "pi"),
     });
     expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: usageKeys.all,
@@ -98,7 +88,7 @@ describe("useUpdateProviderMutation", () => {
   it("also invalidates the previous usage query when provider id changes", async () => {
     const { wrapper, invalidateSpy } = createWrapper();
     const provider = createProvider({ id: "provider-new" });
-    const { result } = renderHook(() => useUpdateProviderMutation("openclaw"), {
+    const { result } = renderHook(() => useUpdateProviderMutation("omp"), {
       wrapper,
     });
 
@@ -111,14 +101,14 @@ describe("useUpdateProviderMutation", () => {
 
     expect(apiMocks.update).toHaveBeenCalledWith(
       provider,
-      "openclaw",
+      "omp",
       "provider-old",
     );
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: usageKeys.script("provider-new", "openclaw"),
+      queryKey: usageKeys.script("provider-new", "omp"),
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: usageKeys.script("provider-old", "openclaw"),
+      queryKey: usageKeys.script("provider-old", "omp"),
     });
     expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: usageKeys.all,

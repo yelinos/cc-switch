@@ -20,23 +20,6 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: tMock }),
 }));
 
-vi.mock("@/hooks/useProxyStatus", () => ({
-  useProxyStatus: () => ({
-    status: null,
-    isLoading: false,
-    isRunning: false,
-    isTakeoverActive: false,
-    startWithTakeover: vi.fn(),
-    stopWithRestore: vi.fn(),
-    switchProxyProvider: vi.fn(),
-    checkRunning: vi.fn(),
-    checkTakeoverActive: vi.fn(),
-    isStarting: false,
-    isStopping: false,
-    isPending: false,
-  }),
-}));
-
 interface SettingsMock {
   settings: any;
   isLoading: boolean;
@@ -63,18 +46,18 @@ const createSettingsMock = (overrides: Partial<SettingsMock> = {}) => {
     settings: {
       showInTray: true,
       minimizeToTrayOnClose: true,
-      enableClaudePluginIntegration: false,
       language: "zh",
-      claudeConfigDir: "/claude",
-      codexConfigDir: "/codex",
+      piConfigDir: "/pi",
+      ompConfigDir: "/omp",
     },
     isLoading: false,
     isSaving: false,
     isPortable: false,
     appConfigDir: "/app-config",
     resolvedDirs: {
-      claude: "/claude",
-      codex: "/codex",
+      appConfig: "/app-config",
+      pi: "/pi",
+      omp: "/omp",
     },
     requiresRestart: false,
     updateSettings: vi.fn(),
@@ -215,13 +198,9 @@ vi.mock("@/components/settings/DirectorySettings", () => ({
     onAppConfigChange,
   }: any) => (
     <div>
-      <button onClick={() => onBrowseDirectory("claude")}>
-        browse-directory
-      </button>
-      <button onClick={() => onResetDirectory("claude")}>
-        reset-directory
-      </button>
-      <button onClick={() => onDirectoryChange("codex", "/new/path")}>
+      <button onClick={() => onBrowseDirectory("pi")}>browse-directory</button>
+      <button onClick={() => onResetDirectory("pi")}>reset-directory</button>
+      <button onClick={() => onDirectoryChange("omp", "/new/path")}>
         change-directory
       </button>
       <button onClick={() => onBrowseAppConfig()}>browse-app-config</button>
@@ -457,14 +436,14 @@ describe("SettingsPage Component", () => {
     fireEvent.click(screen.getByText("settings.advanced.configDir.title"));
 
     fireEvent.click(screen.getByText("browse-directory"));
-    expect(settingsMock.browseDirectory).toHaveBeenCalledWith("claude");
+    expect(settingsMock.browseDirectory).toHaveBeenCalledWith("pi");
 
     fireEvent.click(screen.getByText("reset-directory"));
-    expect(settingsMock.resetDirectory).toHaveBeenCalledWith("claude");
+    expect(settingsMock.resetDirectory).toHaveBeenCalledWith("pi");
 
     fireEvent.click(screen.getByText("change-directory"));
     expect(settingsMock.updateDirectory).toHaveBeenCalledWith(
-      "codex",
+      "omp",
       "/new/path",
     );
 

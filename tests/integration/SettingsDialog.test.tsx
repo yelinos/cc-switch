@@ -155,7 +155,7 @@ describe("SettingsPage integration", () => {
     const appInput = await screen.findByPlaceholderText(
       "settings.browsePlaceholderApp",
     );
-    expect((appInput as HTMLInputElement).value).toBe("/home/mock/.cc-switch");
+    expect((appInput as HTMLInputElement).value).toBe("/home/mock/.pi-switch");
   });
 
   it("imports configuration and triggers success callback", async () => {
@@ -226,29 +226,43 @@ describe("SettingsPage integration", () => {
     const appInput = (await screen.findByPlaceholderText(
       "settings.browsePlaceholderApp",
     )) as HTMLInputElement;
-    expect(appInput.value).toBe("/home/mock/.cc-switch");
+    expect(appInput.value).toBe("/home/mock/.pi-switch");
 
     fireEvent.click(browseButtons[0]);
     await waitFor(() =>
-      expect(appInput.value).toBe("/home/mock/.cc-switch/picked"),
+      expect(appInput.value).toBe("/home/mock/.pi-switch/picked"),
     );
 
     fireEvent.click(resetButtons[0]);
-    await waitFor(() => expect(appInput.value).toBe("/home/mock/.cc-switch"));
+    await waitFor(() => expect(appInput.value).toBe("/home/mock/.pi-switch"));
 
-    const claudeInput = (await screen.findByPlaceholderText(
-      "settings.browsePlaceholderClaude",
+    const piInput = (await screen.findByPlaceholderText(
+      "~/.pi/agent",
     )) as HTMLInputElement;
-    fireEvent.change(claudeInput, { target: { value: "/custom/claude" } });
-    await waitFor(() => expect(claudeInput.value).toBe("/custom/claude"));
+    fireEvent.change(piInput, { target: { value: "/custom/pi" } });
+    await waitFor(() => expect(piInput.value).toBe("/custom/pi"));
 
     fireEvent.click(browseButtons[1]);
     await waitFor(() =>
-      expect(claudeInput.value).toBe("/custom/claude/picked"),
+      expect(piInput.value).toBe("/custom/pi/picked"),
     );
 
     fireEvent.click(resetButtons[1]);
-    await waitFor(() => expect(claudeInput.value).toBe("/home/mock/.claude"));
+    await waitFor(() => expect(piInput.value).toBe("/home/mock/.pi/agent"));
+
+    const ompInput = (await screen.findByPlaceholderText(
+      "~/.omp/agent",
+    )) as HTMLInputElement;
+    fireEvent.change(ompInput, { target: { value: "/custom/omp" } });
+    await waitFor(() => expect(ompInput.value).toBe("/custom/omp"));
+
+    fireEvent.click(browseButtons[2]);
+    await waitFor(() =>
+      expect(ompInput.value).toBe("/custom/omp/picked"),
+    );
+
+    fireEvent.click(resetButtons[2]);
+    await waitFor(() => expect(ompInput.value).toBe("/home/mock/.omp/agent"));
   });
 
   it("notifies when export fails", async () => {

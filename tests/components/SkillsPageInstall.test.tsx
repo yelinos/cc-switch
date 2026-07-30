@@ -157,7 +157,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
     });
 
     const ref = createRef<SkillsPageHandle>();
-    render(<SkillsPage ref={ref} initialApp="claude" />);
+    render(<SkillsPage ref={ref} initialApp="pi" />);
 
     const user = userEvent.setup();
 
@@ -213,7 +213,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
       query: "figma",
     });
 
-    render(<SkillsPage initialApp="claude" />);
+    render(<SkillsPage initialApp="pi" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /skills\.sh/i }));
@@ -252,7 +252,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
     });
     setSearchResult("react", 0, undefined, { isFetching: true });
 
-    render(<SkillsPage initialApp="claude" />);
+    render(<SkillsPage initialApp="pi" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /skills\.sh/i }));
@@ -280,7 +280,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
   it("reports the effective skills.sh source to parent chrome", async () => {
     const onSourceChange = vi.fn();
 
-    render(<SkillsPage initialApp="claude" onSourceChange={onSourceChange} />);
+    render(<SkillsPage initialApp="pi" onSourceChange={onSourceChange} />);
 
     await waitFor(() => {
       expect(onSourceChange).toHaveBeenCalledWith("skillssh");
@@ -291,7 +291,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
     skillReposMock = [makeSkillRepo()];
     const onSourceChange = vi.fn();
 
-    render(<SkillsPage initialApp="claude" onSourceChange={onSourceChange} />);
+    render(<SkillsPage initialApp="pi" onSourceChange={onSourceChange} />);
 
     await waitFor(() => {
       expect(onSourceChange).toHaveBeenCalledWith("repos");
@@ -305,7 +305,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
     const onSourceChange = vi.fn();
     const user = userEvent.setup();
     const { rerender } = render(
-      <SkillsPage initialApp="claude" onSourceChange={onSourceChange} />,
+      <SkillsPage initialApp="pi" onSourceChange={onSourceChange} />,
     );
 
     await waitFor(() => {
@@ -316,9 +316,7 @@ describe("SkillsPage - skills.sh install (regression)", () => {
 
     discoverableSkillsMock = [makeDiscoverableSkill()];
     skillReposMock = [makeSkillRepo()];
-    rerender(
-      <SkillsPage initialApp="claude" onSourceChange={onSourceChange} />,
-    );
+    rerender(<SkillsPage initialApp="pi" onSourceChange={onSourceChange} />);
 
     await user.click(
       screen.getByRole("button", { name: "skills.searchSource.repos" }),

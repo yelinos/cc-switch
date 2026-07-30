@@ -10,12 +10,12 @@ body:
       label: Self Checks / 自检
       options:
         - label: |
-            I have read the [FAQ](https://github.com/farion1231/cc-switch#faq) section in README.
-            我已阅读 README 中的[常见问题](https://github.com/farion1231/cc-switch#常见问题)。
+            I have read the [Pi Switch documentation](https://github.com/yelinos/cc-switch/tree/main/docs).
+            我已阅读 [Pi Switch 文档](https://github.com/yelinos/cc-switch/tree/main/docs)。
           required: true
         - label: |
-            I have searched for [existing issues](https://github.com/farion1231/cc-switch/issues), including closed ones.
-            我已搜索过[已有的 Issue](https://github.com/farion1231/cc-switch/issues)，包括已关闭的。
+            I have searched for [existing issues](https://github.com/yelinos/cc-switch/issues), including closed ones.
+            我已搜索过[已有的 Issue](https://github.com/yelinos/cc-switch/issues)，包括已关闭的。
           required: true
 
   - type: dropdown
@@ -26,11 +26,8 @@ body:
         该功能涉及哪个应用？
       multiple: true
       options:
-        - Claude Code
-        - Codex
-        - Gemini CLI
-        - OpenCode
-        - OpenClaw
+        - Pi
+        - Oh My Pi
         - General / 通用
     validations:
       required: true

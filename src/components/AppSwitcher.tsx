@@ -2,14 +2,6 @@ import type { AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import { cn } from "@/lib/utils";
-import { Monitor, Terminal } from "lucide-react";
-
-const APP_BADGE_ICON: Partial<
-  Record<AppId, { icon: typeof Terminal; offsetY?: number }>
-> = {
-  claude: { icon: Terminal },
-  "claude-desktop": { icon: Monitor, offsetY: 0.5 },
-};
 
 interface AppSwitcherProps {
   activeApp: AppId;
@@ -18,19 +10,10 @@ interface AppSwitcherProps {
   compact?: boolean;
 }
 
-const ALL_APPS: AppId[] = [
-  "claude",
-  "claude-desktop",
-  "codex",
-  "gemini",
-  "grokbuild",
-  "opencode",
-  "openclaw",
-  "hermes",
-  "pi",
-  "omp",
+const APPS: Array<{ id: AppId; icon: string; name: string }> = [
+  { id: "pi", icon: "pi", name: "Pi" },
+  { id: "omp", icon: "omp", name: "Oh My Pi" },
 ];
-const STORAGE_KEY = "cc-switch-last-app";
 
 export function AppSwitcher({
   activeApp,
@@ -38,102 +21,37 @@ export function AppSwitcher({
   visibleApps,
   compact,
 }: AppSwitcherProps) {
-  const handleSwitch = (app: AppId) => {
-    if (app === activeApp) return;
-    localStorage.setItem(STORAGE_KEY, app);
-    onSwitch(app);
-  };
-  const iconSize = 20;
-  const appIconName: Record<AppId, string> = {
-    claude: "claude",
-    "claude-desktop": "claude",
-    codex: "openai",
-    gemini: "gemini",
-    grokbuild: "grok",
-    opencode: "opencode",
-    openclaw: "openclaw",
-    hermes: "hermes",
-    pi: "pi",
-    omp: "omp",
-  };
-  const appDisplayName: Record<AppId, string> = {
-    claude: "Claude Code",
-    "claude-desktop": "Claude Desktop",
-    codex: "Codex",
-    gemini: "Gemini",
-    grokbuild: "Grok Build",
-    opencode: "OpenCode",
-    openclaw: "OpenClaw",
-    hermes: "Hermes",
-    pi: "Pi",
-    omp: "Oh My Pi",
-  };
-
-  // Filter apps based on visibility settings (default all visible)
-  const appsToShow = ALL_APPS.filter((app) => {
-    if (!visibleApps) return true;
-    return visibleApps[app];
-  });
-
   return (
-    <div className="inline-flex bg-muted rounded-xl p-1 gap-1">
-      {appsToShow.map((app) => {
-        const badgeConfig = APP_BADGE_ICON[app];
-        const BadgeIcon = badgeConfig?.icon;
-        const isActive = activeApp === app;
-        return (
-          <button
-            key={app}
-            type="button"
-            onClick={() => handleSwitch(app)}
+    <div className="inline-flex gap-1 rounded-xl bg-muted p-1">
+      {APPS.filter(({ id }) => visibleApps?.[id] ?? true).map((app) => (
+        <button
+          key={app.id}
+          type="button"
+          onClick={() => {
+            if (app.id === activeApp) return;
+            localStorage.setItem("pi-switch-last-app", app.id);
+            onSwitch(app.id);
+          }}
+          className={cn(
+            "group inline-flex h-8 items-center rounded-md px-3 text-sm font-medium transition-all duration-200",
+            activeApp === app.id
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+          )}
+        >
+          <ProviderIcon icon={app.icon} name={app.name} size={20} />
+          <span
             className={cn(
-              "group inline-flex items-center px-3 h-8 rounded-md text-sm font-medium transition-all duration-200",
-              isActive
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground hover:bg-background/50",
+              "overflow-hidden whitespace-nowrap transition-all duration-200",
+              compact
+                ? "ml-0 max-w-0 opacity-0"
+                : "ml-2 max-w-[120px] opacity-100",
             )}
           >
-            <span className="relative inline-flex shrink-0">
-              <ProviderIcon
-                icon={appIconName[app]}
-                name={appDisplayName[app]}
-                size={iconSize}
-              />
-              {BadgeIcon && (
-                <span
-                  className={cn(
-                    "absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-[3px] border h-[11px] w-[11px]",
-                    isActive
-                      ? "bg-background border-border text-foreground"
-                      : "bg-muted border-background text-muted-foreground group-hover:bg-background group-hover:text-foreground",
-                  )}
-                  aria-hidden="true"
-                >
-                  <BadgeIcon
-                    className="h-[8px] w-[8px]"
-                    strokeWidth={2.5}
-                    style={
-                      badgeConfig?.offsetY
-                        ? { transform: `translateY(${badgeConfig.offsetY}px)` }
-                        : undefined
-                    }
-                  />
-                </span>
-              )}
-            </span>
-            <span
-              className={cn(
-                "transition-all duration-200 whitespace-nowrap overflow-hidden",
-                compact
-                  ? "max-w-0 opacity-0 ml-0"
-                  : "max-w-[120px] opacity-100 ml-2",
-              )}
-            >
-              {appDisplayName[app]}
-            </span>
-          </button>
-        );
-      })}
+            {app.name}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

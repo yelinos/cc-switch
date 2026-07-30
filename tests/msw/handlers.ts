@@ -11,7 +11,6 @@ import {
   getProviders,
   listProviders,
   listSessions,
-  resetProviderState,
   setCurrentProviderId,
   updateProvider,
   updateSortOrder,
@@ -19,7 +18,7 @@ import {
   setSettings,
   getAppConfigDirOverride,
   setAppConfigDirOverrideState,
-  getMcpConfig,
+  getMcpServers,
   setMcpServerEnabled,
   upsertMcpServer,
   deleteMcpServer,
@@ -68,19 +67,13 @@ export const handlers = [
 
   http.post(`${TAURI_ENDPOINT}/update_tray_menu`, () => success(true)),
 
-  http.post(`${TAURI_ENDPOINT}/get_opencode_live_provider_ids`, () =>
-    success(getLiveProviderIds("opencode")),
+  http.post(`${TAURI_ENDPOINT}/get_pi_live_provider_ids`, () =>
+    success(getLiveProviderIds("pi")),
   ),
 
-  http.post(`${TAURI_ENDPOINT}/get_openclaw_live_provider_ids`, () =>
-    success(getLiveProviderIds("openclaw")),
+  http.post(`${TAURI_ENDPOINT}/get_omp_live_provider_ids`, () =>
+    success(getLiveProviderIds("omp")),
   ),
-
-  http.post(`${TAURI_ENDPOINT}/get_openclaw_default_model`, () =>
-    success({ primary: null, fallback: [] }),
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/scan_openclaw_config_health`, () => success([])),
 
   http.post(`${TAURI_ENDPOINT}/switch_provider`, async ({ request }) => {
     const { id, app } = await withJson<{ id: string; app: AppId }>(request);
@@ -118,10 +111,12 @@ export const handlers = [
     return success(true);
   }),
 
-  http.post(`${TAURI_ENDPOINT}/import_default_config`, async () => {
-    resetProviderState();
-    return success(true);
-  }),
+  http.post(`${TAURI_ENDPOINT}/import_pi_providers_from_live`, () =>
+    success(0),
+  ),
+  http.post(`${TAURI_ENDPOINT}/import_omp_providers_from_live`, () =>
+    success(0),
+  ),
 
   http.post(`${TAURI_ENDPOINT}/open_external`, () => success(true)),
 
@@ -167,52 +162,41 @@ export const handlers = [
     );
   }),
 
-  // MCP APIs
-  http.post(`${TAURI_ENDPOINT}/get_mcp_config`, async ({ request }) => {
-    const { app } = await withJson<{ app: AppId }>(request);
-    return success(getMcpConfig(app));
-  }),
+  http.post(`${TAURI_ENDPOINT}/get_mcp_servers`, () =>
+    success(getMcpServers()),
+  ),
 
-  http.post(`${TAURI_ENDPOINT}/import_mcp_from_claude`, () => success(1)),
-  http.post(`${TAURI_ENDPOINT}/import_mcp_from_codex`, () => success(1)),
+  http.post(`${TAURI_ENDPOINT}/import_mcp_from_apps`, () => success(0)),
 
-  http.post(`${TAURI_ENDPOINT}/set_mcp_enabled`, async ({ request }) => {
-    const { app, id, enabled } = await withJson<{
+  http.post(`${TAURI_ENDPOINT}/toggle_mcp_app`, async ({ request }) => {
+    const { serverId, app, enabled } = await withJson<{
+      serverId: string;
       app: AppId;
-      id: string;
       enabled: boolean;
     }>(request);
-    setMcpServerEnabled(app, id, enabled);
+    setMcpServerEnabled(serverId, enabled);
     return success(true);
   }),
 
-  http.post(
-    `${TAURI_ENDPOINT}/upsert_mcp_server_in_config`,
-    async ({ request }) => {
-      const { app, id, spec } = await withJson<{
-        app: AppId;
-        id: string;
-        spec: McpServer;
-      }>(request);
-      upsertMcpServer(app, id, spec);
-      return success(true);
-    },
-  ),
+  http.post(`${TAURI_ENDPOINT}/upsert_mcp_server`, async ({ request }) => {
+    const { server } = await withJson<{ server: McpServer }>(request);
+    upsertMcpServer(server);
+    return success(true);
+  }),
 
-  http.post(
-    `${TAURI_ENDPOINT}/delete_mcp_server_in_config`,
-    async ({ request }) => {
-      const { app, id } = await withJson<{ app: AppId; id: string }>(request);
-      deleteMcpServer(app, id);
-      return success(true);
-    },
-  ),
+  http.post(`${TAURI_ENDPOINT}/delete_mcp_server`, async ({ request }) => {
+    const { id } = await withJson<{ id: string }>(request);
+    deleteMcpServer(id);
+    return success(true);
+  }),
+
+  http.post(`${TAURI_ENDPOINT}/get_installed_skills`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/get_skill_backups`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/get_skill_repos`, () => success([])),
 
   http.post(`${TAURI_ENDPOINT}/restart_app`, () => success(true)),
 
   http.post(`${TAURI_ENDPOINT}/get_settings`, () => success(getSettings())),
-
-  http.post(`${TAURI_ENDPOINT}/check_env_conflicts`, () => success([])),
 
   http.post(`${TAURI_ENDPOINT}/save_settings`, async ({ request }) => {
     const { settings } = await withJson<{ settings: Settings }>(request);
@@ -233,26 +217,9 @@ export const handlers = [
     success(getAppConfigDirOverride()),
   ),
 
-  http.post(
-    `${TAURI_ENDPOINT}/apply_claude_plugin_config`,
-    async ({ request }) => {
-      const { official } = await withJson<{ official: boolean }>(request);
-      setSettings({ enableClaudePluginIntegration: !official });
-      return success(true);
-    },
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/apply_claude_onboarding_skip`, () =>
-    success(true),
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/clear_claude_onboarding_skip`, () =>
-    success(true),
-  ),
-
   http.post(`${TAURI_ENDPOINT}/get_config_dir`, async ({ request }) => {
     const { app } = await withJson<{ app: AppId }>(request);
-    return success(app === "claude" ? "/default/claude" : "/default/codex");
+    return success(`/home/mock/.${app}/agent`);
   }),
 
   http.post(`${TAURI_ENDPOINT}/is_portable_mode`, () => success(false)),
@@ -306,79 +273,7 @@ export const handlers = [
     success("/mock/export-settings.json"),
   ),
 
-  // Sync current providers live (no-op success)
   http.post(`${TAURI_ENDPOINT}/sync_current_providers_live`, () =>
     success({ success: true }),
   ),
-
-  // Proxy status (for SettingsPage / ProxyPanel hooks)
-  http.post(`${TAURI_ENDPOINT}/get_proxy_status`, () =>
-    success({
-      running: false,
-      address: "127.0.0.1",
-      port: 0,
-      active_connections: 0,
-      total_requests: 0,
-      success_requests: 0,
-      failed_requests: 0,
-      success_rate: 0,
-      uptime_seconds: 0,
-      current_provider: null,
-      current_provider_id: null,
-      last_request_at: null,
-      last_error: null,
-      failover_count: 0,
-      active_targets: [],
-    }),
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/get_proxy_takeover_status`, () =>
-    success({
-      claude: false,
-      codex: false,
-      gemini: false,
-      grokbuild: false,
-    }),
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/is_live_takeover_active`, () => success(false)),
-
-  // Failover / circuit breaker defaults
-  http.post(`${TAURI_ENDPOINT}/get_failover_queue`, () => success([])),
-  http.post(`${TAURI_ENDPOINT}/get_available_providers_for_failover`, () =>
-    success([]),
-  ),
-  http.post(`${TAURI_ENDPOINT}/add_to_failover_queue`, () => success(true)),
-  http.post(`${TAURI_ENDPOINT}/remove_from_failover_queue`, () =>
-    success(true),
-  ),
-  http.post(`${TAURI_ENDPOINT}/reorder_failover_queue`, () => success(true)),
-  http.post(`${TAURI_ENDPOINT}/set_failover_item_enabled`, () => success(true)),
-
-  http.post(`${TAURI_ENDPOINT}/get_circuit_breaker_config`, () =>
-    success({
-      failureThreshold: 3,
-      successThreshold: 2,
-      timeoutSeconds: 60,
-      errorRateThreshold: 50,
-      minRequests: 5,
-    }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/update_circuit_breaker_config`, () =>
-    success(true),
-  ),
-  http.post(`${TAURI_ENDPOINT}/get_provider_health`, () =>
-    success({
-      provider_id: "mock-provider",
-      app_type: "claude",
-      is_healthy: true,
-      consecutive_failures: 0,
-      last_success_at: null,
-      last_failure_at: null,
-      last_error: null,
-      updated_at: new Date().toISOString(),
-    }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/reset_circuit_breaker`, () => success(true)),
-  http.post(`${TAURI_ENDPOINT}/get_circuit_breaker_stats`, () => success(null)),
 ];

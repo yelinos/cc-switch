@@ -75,7 +75,7 @@ describe("useDragSort", () => {
   it("should sort providers by sortIndex, createdAt, and name", () => {
     const { wrapper } = createWrapper();
 
-    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
+    const { result } = renderHook(() => useDragSort(mockProviders, "pi"), {
       wrapper,
     });
 
@@ -91,7 +91,7 @@ describe("useDragSort", () => {
     const { wrapper, queryClient } = createWrapper();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
-    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
+    const { result } = renderHook(() => useDragSort(mockProviders, "pi"), {
       wrapper,
     });
 
@@ -109,10 +109,10 @@ describe("useDragSort", () => {
         { id: "b", sortIndex: 1 },
         { id: "c", sortIndex: 2 },
       ],
-      "claude",
+      "pi",
     );
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ["providers", "claude"],
+      queryKey: ["providers", "pi"],
     });
     expect(toastSuccessMock).toHaveBeenCalledTimes(1);
     expect(toastErrorMock).not.toHaveBeenCalled();
@@ -122,7 +122,7 @@ describe("useDragSort", () => {
     updateSortOrderMock.mockRejectedValue(new Error("network"));
     const { wrapper } = createWrapper();
 
-    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
+    const { result } = renderHook(() => useDragSort(mockProviders, "pi"), {
       wrapper,
     });
 
@@ -141,7 +141,7 @@ describe("useDragSort", () => {
   it("should not trigger API call when there is no valid target", async () => {
     const { wrapper } = createWrapper();
 
-    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
+    const { result } = renderHook(() => useDragSort(mockProviders, "pi"), {
       wrapper,
     });
 

@@ -89,14 +89,6 @@ vi.mock("@/hooks/useStreamCheck", () => ({
   }),
 }));
 
-vi.mock("@/lib/query/failover", () => ({
-  useAutoFailoverEnabled: () => ({ data: false }),
-  useFailoverQueue: () => ({ data: [] }),
-  useAddToFailoverQueue: () => ({ mutate: vi.fn() }),
-  useRemoveFromFailoverQueue: () => ({ mutate: vi.fn() }),
-  useReorderFailoverQueue: () => ({ mutate: vi.fn() }),
-}));
-
 function createProvider(overrides: Partial<Provider> = {}): Provider {
   return {
     id: overrides.id ?? "provider-1",
@@ -147,7 +139,7 @@ describe("ProviderList Component", () => {
       <ProviderList
         providers={{}}
         currentProviderId=""
-        appId="claude"
+        appId="pi"
         onSwitch={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
@@ -175,7 +167,7 @@ describe("ProviderList Component", () => {
       <ProviderList
         providers={{}}
         currentProviderId=""
-        appId="claude"
+        appId="pi"
         onSwitch={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
@@ -214,7 +206,7 @@ describe("ProviderList Component", () => {
       <ProviderList
         providers={{ a: providerA, b: providerB }}
         currentProviderId="b"
-        appId="claude"
+        appId="pi"
         onSwitch={handleSwitch}
         onEdit={handleEdit}
         onDelete={handleDelete}
@@ -235,12 +227,12 @@ describe("ProviderList Component", () => {
     // Drag attributes from useSortable
     expect(
       providerCardRenderSpy.mock.calls[0][0].dragHandleProps?.attributes[
-      "data-dnd-id"
+        "data-dnd-id"
       ],
     ).toBe("b");
     expect(
       providerCardRenderSpy.mock.calls[1][0].dragHandleProps?.attributes[
-      "data-dnd-id"
+        "data-dnd-id"
       ],
     ).toBe("a");
 
@@ -260,7 +252,7 @@ describe("ProviderList Component", () => {
     // Verify useDragSort call parameters
     expect(useDragSortMock).toHaveBeenCalledWith(
       { a: providerA, b: providerB },
-      "claude",
+      "pi",
     );
   });
 
@@ -278,7 +270,7 @@ describe("ProviderList Component", () => {
       <ProviderList
         providers={{ alpha: providerAlpha, beta: providerBeta }}
         currentProviderId=""
-        appId="claude"
+        appId="pi"
         onSwitch={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
@@ -289,7 +281,7 @@ describe("ProviderList Component", () => {
 
     fireEvent.keyDown(window, { key: "f", metaKey: true });
     const searchInput = screen.getByPlaceholderText(
-      "Search name, notes, or URL...",
+      "provider.searchPlaceholder",
     );
     // Initially both providers are rendered
     expect(screen.getByTestId("provider-card-alpha")).toBeInTheDocument();
@@ -302,8 +294,6 @@ describe("ProviderList Component", () => {
     fireEvent.change(searchInput, { target: { value: "gamma" } });
     expect(screen.queryByTestId("provider-card-alpha")).not.toBeInTheDocument();
     expect(screen.queryByTestId("provider-card-beta")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("No providers match your search."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("provider.noSearchResults")).toBeInTheDocument();
   });
 });

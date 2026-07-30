@@ -22,10 +22,9 @@ pub(crate) use super::webdav_sync::archive::{
 
 /// Wire-format identifier stored in remote manifests.
 /// Retains historic "webdav" naming for backward compatibility with existing remotes.
-pub(crate) const PROTOCOL_FORMAT: &str = "cc-switch-webdav-sync";
+pub(crate) const PROTOCOL_FORMAT: &str = "pi-switch-cloud-sync";
 pub(crate) const PROTOCOL_VERSION: u32 = 2;
-pub(crate) const DB_COMPAT_VERSION: u32 = 6;
-pub(crate) const LEGACY_DB_COMPAT_VERSION: u32 = 5;
+pub(crate) const DB_COMPAT_VERSION: u32 = 1;
 pub(crate) const REMOTE_DB_SQL: &str = "db.sql";
 pub(crate) const REMOTE_SKILLS_ZIP: &str = "skills.zip";
 pub(crate) const REMOTE_MANIFEST: &str = "manifest.json";
@@ -88,15 +87,11 @@ pub(crate) struct LocalSnapshot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RemoteLayout {
     Current,
-    Legacy,
 }
 
 impl RemoteLayout {
     pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Current => "current",
-            Self::Legacy => "legacy",
-        }
+        "current"
     }
 }
 
@@ -176,11 +171,9 @@ pub(crate) fn compute_snapshot_id(artifacts: &BTreeMap<String, ArtifactMeta>) ->
 
 pub(crate) fn effective_db_compat_version(
     manifest: &SyncManifest,
-    layout: RemoteLayout,
+    _layout: RemoteLayout,
 ) -> Option<u32> {
-    manifest
-        .db_compat_version
-        .or_else(|| (layout == RemoteLayout::Legacy).then_some(LEGACY_DB_COMPAT_VERSION))
+    manifest.db_compat_version
 }
 
 pub(crate) fn validate_manifest_compat(
@@ -217,30 +210,16 @@ pub(crate) fn validate_manifest_compat(
             "Remote manifest is missing the database compatibility version.",
         ));
     };
-    match layout {
-        RemoteLayout::Current if db_compat_version != DB_COMPAT_VERSION => {
-            return Err(localized(
-                "sync.manifest_db_version_incompatible",
-                format!(
-                    "远端数据库快照版本不兼容: db-v{db_compat_version} (本地 db-v{DB_COMPAT_VERSION})"
-                ),
-                format!(
-                    "Remote database snapshot version is incompatible: db-v{db_compat_version} (local db-v{DB_COMPAT_VERSION})"
-                ),
-            ));
-        }
-        RemoteLayout::Legacy if db_compat_version > DB_COMPAT_VERSION => {
-            return Err(localized(
-                "sync.manifest_db_version_incompatible",
-                format!(
-                    "远端数据库快照版本不兼容: db-v{db_compat_version} (本地最高支持 db-v{DB_COMPAT_VERSION})"
-                ),
-                format!(
-                    "Remote database snapshot version is incompatible: db-v{db_compat_version} (local supports up to db-v{DB_COMPAT_VERSION})"
-                ),
-            ));
-        }
-        _ => {}
+    if db_compat_version != DB_COMPAT_VERSION {
+        return Err(localized(
+            "sync.manifest_db_version_incompatible",
+            format!(
+                "远端数据库快照版本不兼容: db-v{db_compat_version} (本地 db-v{DB_COMPAT_VERSION})"
+            ),
+            format!(
+                "Remote database snapshot version is incompatible: db-v{db_compat_version} (local db-v{DB_COMPAT_VERSION})"
+            ),
+        ));
     }
     Ok(())
 }
@@ -348,7 +327,7 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn detect_system_device_name() -> Option<String> {
-    let env_name = ["CC_SWITCH_DEVICE_NAME", "COMPUTERNAME", "HOSTNAME"]
+    let env_name = ["PI_SWITCH_DEVICE_NAME", "COMPUTERNAME", "HOSTNAME"]
         .iter()
         .filter_map(|key| std::env::var(key).ok())
         .find_map(|value| normalize_device_name(&value));
@@ -519,9 +498,9 @@ mod tests {
     }
 
     #[test]
-    fn validate_manifest_compat_accepts_legacy_manifest_without_db_compat() {
+    fn validate_manifest_compat_rejects_manifest_without_db_compat() {
         let manifest = manifest_with(PROTOCOL_FORMAT, PROTOCOL_VERSION, None);
-        assert!(validate_manifest_compat(&manifest, RemoteLayout::Legacy).is_ok());
+        assert!(validate_manifest_compat(&manifest, RemoteLayout::Current).is_err());
     }
 
     #[test]
@@ -529,28 +508,14 @@ mod tests {
         let manifest = manifest_with(
             PROTOCOL_FORMAT,
             PROTOCOL_VERSION,
-            Some(LEGACY_DB_COMPAT_VERSION),
+            Some(DB_COMPAT_VERSION + 1),
         );
         assert!(validate_manifest_compat(&manifest, RemoteLayout::Current).is_err());
     }
 
     #[test]
-    fn validate_manifest_compat_rejects_legacy_manifest_from_newer_db_generation() {
-        let manifest = manifest_with(
-            PROTOCOL_FORMAT,
-            PROTOCOL_VERSION,
-            Some(DB_COMPAT_VERSION + 1),
-        );
-        assert!(validate_manifest_compat(&manifest, RemoteLayout::Legacy).is_err());
-    }
-
-    #[test]
-    fn effective_db_compat_version_defaults_legacy_layout_to_v5() {
+    fn effective_db_compat_version_requires_manifest_field() {
         let manifest = manifest_with(PROTOCOL_FORMAT, PROTOCOL_VERSION, None);
-        assert_eq!(
-            effective_db_compat_version(&manifest, RemoteLayout::Legacy),
-            Some(LEGACY_DB_COMPAT_VERSION)
-        );
         assert_eq!(
             effective_db_compat_version(&manifest, RemoteLayout::Current),
             None

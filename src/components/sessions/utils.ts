@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { SessionMeta } from "@/types";
 
-const CODEX_IDE_CONTEXT_PREFIX = "# Context from my IDE setup:";
-const CODEX_REQUEST_MARKER = "my request for codex";
 export const UNKNOWN_PROJECT_DIR_KEY = "__unknown_project_dir__";
 
 export interface SessionDirectoryGroup {
@@ -18,53 +16,6 @@ export interface SessionProviderGroup {
   sessions: SessionMeta[];
   directories: SessionDirectoryGroup[];
 }
-
-const getCodexRequestHeadingPayload = (lineText: string) => {
-  if (!lineText.startsWith("#")) return null;
-
-  const heading = lineText.replace(/^#+\s*/, "");
-  const suffix = heading.toLowerCase().startsWith(CODEX_REQUEST_MARKER)
-    ? heading.slice(CODEX_REQUEST_MARKER.length).trimStart()
-    : null;
-
-  if (suffix === null) return null;
-  if (!suffix) return "";
-  if (!/^[:：\-—]/.test(suffix)) return null;
-
-  return suffix.replace(/^[:：\-—\s]+/, "").trim();
-};
-
-const extractCodexPromptFromIdeContext = (content: string) => {
-  const trimmed = content.trim();
-  if (!trimmed.startsWith(CODEX_IDE_CONTEXT_PREFIX)) {
-    return null;
-  }
-
-  // VS Code injects the real prompt as the LAST "## My request for Codex:"
-  // section, so keep the final matching heading. Earlier matches can be
-  // headings that live inside the active selection / open file content.
-  // Trade-off: if the request body itself repeats the heading, the preview
-  // truncates to its trailing part (rare; see sessionUtils.test.ts).
-  const lines = trimmed.replace(/\r\n/g, "\n").split("\n");
-  let prompt: string | null = null;
-  for (const [index, line] of lines.entries()) {
-    const inlinePrompt = getCodexRequestHeadingPayload(line.trim());
-    if (inlinePrompt === null) continue;
-
-    if (inlinePrompt) {
-      prompt = inlinePrompt;
-      continue;
-    }
-
-    const followingPrompt = lines
-      .slice(index + 1)
-      .join("\n")
-      .trim();
-    prompt = followingPrompt || null;
-  }
-
-  return prompt;
-};
 
 export const getSessionKey = (session: SessionMeta) =>
   `${session.providerId}:${session.sessionId}:${session.sourcePath ?? ""}`;
@@ -118,15 +69,7 @@ export const getProviderLabel = (
   return translated === key ? providerId : translated;
 };
 
-// 根据 providerId 获取对应的图标名称
-export const getProviderIconName = (providerId: string) => {
-  if (providerId === "codex") return "openai";
-  if (providerId === "grokbuild") return "grok";
-  if (providerId === "claude") return "claude";
-  if (providerId === "opencode") return "opencode";
-  if (providerId === "openclaw") return "openclaw";
-  return providerId;
-};
+export const getProviderIconName = (providerId: string) => providerId;
 
 export const getRoleTone = (role: string) => {
   const normalized = role.toLowerCase();
@@ -205,20 +148,6 @@ export const groupSessionsByProviderAndDirectory = (
   });
 
   return providerGroups;
-};
-
-export const shouldHideCodexMessageFromToc = (content: string) => {
-  const trimmed = content.trim();
-  return (
-    trimmed.startsWith("# AGENTS.md instructions for ") ||
-    trimmed.startsWith("<environment_context>") ||
-    (trimmed.startsWith(CODEX_IDE_CONTEXT_PREFIX) &&
-      !extractCodexPromptFromIdeContext(trimmed))
-  );
-};
-
-export const extractCodexPromptPreview = (content: string) => {
-  return extractCodexPromptFromIdeContext(content) ?? content;
 };
 
 export const formatSessionMessagePreview = (

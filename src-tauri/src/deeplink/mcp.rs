@@ -1,6 +1,6 @@
 //! MCP server import from deep link
 //!
-//! Handles batch import of MCP server configurations via ccswitch:// URLs.
+//! Handles batch import of MCP server configurations via piswitch:// URLs.
 
 use super::utils::decode_base64_param;
 use super::DeepLinkImportRequest;
@@ -152,32 +152,13 @@ pub fn import_mcp_from_deeplink(
 
 /// Parse apps string into McpApps struct
 pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
-    let mut apps = McpApps {
-        claude: false,
-        codex: false,
-        gemini: false,
-        grokbuild: false,
-        opencode: false,
-        hermes: false,
-        omp: false,
-    };
-
+    let mut apps = McpApps::default();
     for app in apps_str.split(',') {
         match app.trim() {
-            "claude" => apps.claude = true,
-            "codex" => apps.codex = true,
-            "gemini" => apps.gemini = true,
-            "grokbuild" | "grok" => apps.grokbuild = true,
-            "opencode" => apps.opencode = true,
-            "openclaw" => {
-                // OpenClaw doesn't support MCP, ignore silently
-                log::debug!("OpenClaw doesn't support MCP, ignoring in apps parameter");
-            }
-            "hermes" => apps.hermes = true,
             "omp" => apps.omp = true,
             other => {
                 return Err(AppError::InvalidInput(format!(
-                    "Invalid app in 'apps': {other}"
+                    "Invalid app in 'apps': {other}. Pi Switch MCP supports only omp"
                 )))
             }
         }
@@ -198,35 +179,4 @@ fn merge_mcp_apps(existing: &McpApps, target: &McpApps) -> McpApps {
         merged.set_enabled_for(&app, true);
     }
     merged
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn enabled_apps_merge_covers_every_supported_mcp_client() {
-        let existing = McpApps {
-            claude: true,
-            ..McpApps::default()
-        };
-        let target = McpApps {
-            codex: true,
-            gemini: true,
-            grokbuild: true,
-            opencode: true,
-            hermes: true,
-            omp: true,
-            ..McpApps::default()
-        };
-        let merged = merge_mcp_apps(&existing, &target);
-
-        assert!(merged.claude);
-        assert!(merged.codex);
-        assert!(merged.gemini);
-        assert!(merged.grokbuild);
-        assert!(merged.opencode);
-        assert!(merged.hermes);
-        assert!(merged.omp);
-    }
 }

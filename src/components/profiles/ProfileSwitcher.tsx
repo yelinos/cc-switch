@@ -44,9 +44,8 @@ import { APP_PROFILE_SCOPE, hasScopeSnapshot } from "./scope";
 import type { CurrentProfileIds, ProfileScope } from "@/lib/api/profiles";
 
 const CURRENT_ID_KEY: Record<ProfileScope, keyof CurrentProfileIds> = {
-  claude: "claude",
-  "claude-desktop": "claudeDesktop",
-  codex: "codex",
+  pi: "pi",
+  omp: "omp",
 };
 
 interface ProfileSwitcherProps {
@@ -56,10 +55,8 @@ interface ProfileSwitcherProps {
 /**
  * 项目 Profile 切换器（header 左侧入口）
  *
- * 项目列表全应用共享（用户拥有的项目就那几个），但切换按分组进行：
- * Claude 组（Claude Code 的供应商/MCP/Skills/记忆文件 + Claude Desktop
- * 的供应商）与 Codex 组各自指向自己的当前项目、只应用组内快照。
- * 与右侧 AppSwitcher（仅切换查看的应用）语义不同。
+ * 项目列表由 Pi 与 OMP 共享，但当前项目和应用内容按 activeApp 隔离。
+ * 右侧 AppSwitcher 只切换当前查看的原生应用。
  */
 export function ProfileSwitcher({ activeApp }: ProfileSwitcherProps) {
   const { t } = useTranslation();
@@ -73,8 +70,7 @@ export function ProfileSwitcher({ activeApp }: ProfileSwitcherProps) {
   const clearMutation = useClearProfileMutation();
   const createMutation = useCreateProfileMutation();
 
-  // Profile 仅作用于受支持的应用——在其他应用的标签页展示会误导用户
-  // 以为当前应用也被切换了，因此只在有所属分组的应用页面渲染
+  // AppId is limited to Pi and OMP, both of which support scoped profiles.
   const scope = APP_PROFILE_SCOPE[activeApp];
   if (!scope) {
     return null;

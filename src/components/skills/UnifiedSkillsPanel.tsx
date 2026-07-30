@@ -114,15 +114,7 @@ const UnifiedSkillsPanel = React.forwardRef<
   }, [skillUpdates]);
 
   const enabledCounts = useMemo(() => {
-    const counts = {
-      claude: 0,
-      "claude-desktop": 0,
-      codex: 0,
-      gemini: 0,
-      grokbuild: 0,
-      opencode: 0,
-      openclaw: 0,
-      hermes: 0,
+    const counts: Record<AppId, number> = {
       pi: 0,
       omp: 0,
     };
@@ -746,13 +738,6 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
       skills.map((skill) => [
         skill.directory,
         {
-          claude: skill.foundIn.includes("claude"),
-          codex: skill.foundIn.includes("codex"),
-          gemini: skill.foundIn.includes("gemini"),
-          grokbuild: skill.foundIn.includes("grokbuild"),
-          opencode: skill.foundIn.includes("opencode"),
-          openclaw: false,
-          hermes: skill.foundIn.includes("hermes"),
           pi: skill.foundIn.includes("pi"),
           omp: skill.foundIn.includes("omp"),
         },
@@ -775,13 +760,6 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
       Array.from(selected).map((directory) => ({
         directory,
         apps: selectedApps[directory] ?? {
-          claude: false,
-          codex: false,
-          gemini: false,
-          grokbuild: false,
-          opencode: false,
-          openclaw: false,
-          hermes: false,
           pi: false,
           omp: false,
         },
@@ -821,13 +799,6 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
                     <AppToggleGroup
                       apps={
                         selectedApps[skill.directory] ?? {
-                          claude: false,
-                          codex: false,
-                          gemini: false,
-                          grokbuild: false,
-                          opencode: false,
-                          openclaw: false,
-                          hermes: false,
                           pi: false,
                           omp: false,
                         }
@@ -837,13 +808,6 @@ const ImportSkillsDialog: React.FC<ImportSkillsDialogProps> = ({
                           ...prev,
                           [skill.directory]: {
                             ...(prev[skill.directory] ?? {
-                              claude: false,
-                              codex: false,
-                              gemini: false,
-                              grokbuild: false,
-                              opencode: false,
-                              openclaw: false,
-                              hermes: false,
                               pi: false,
                               omp: false,
                             }),

@@ -1,6 +1,6 @@
 //! Deep link URL parser
 //!
-//! Parses ccswitch:// URLs into DeepLinkImportRequest structures.
+//! Parses piswitch:// URLs into DeepLinkImportRequest structures.
 
 use super::utils::validate_url;
 use super::DeepLinkImportRequest;
@@ -8,10 +8,10 @@ use crate::error::AppError;
 use std::collections::HashMap;
 use url::Url;
 
-/// Parse a ccswitch:// URL into a DeepLinkImportRequest
+/// Parse a piswitch:// URL into a DeepLinkImportRequest
 ///
 /// Expected format:
-/// ccswitch://v1/import?resource={type}&...
+/// piswitch://v1/import?resource={type}&...
 pub fn parse_deeplink_url(url_str: &str) -> Result<DeepLinkImportRequest, AppError> {
     // Parse URL
     let url = Url::parse(url_str)
@@ -19,9 +19,9 @@ pub fn parse_deeplink_url(url_str: &str) -> Result<DeepLinkImportRequest, AppErr
 
     // Validate scheme
     let scheme = url.scheme();
-    if scheme != "ccswitch" {
+    if scheme != "piswitch" {
         return Err(AppError::InvalidInput(format!(
-            "Invalid scheme: expected 'ccswitch', got '{scheme}'"
+            "Invalid scheme: expected 'piswitch', got '{scheme}'"
         )));
     }
 
@@ -78,21 +78,10 @@ fn parse_provider_deeplink(
         .ok_or_else(|| AppError::InvalidInput("Missing 'app' parameter".to_string()))?
         .clone();
 
-    // Validate app type
-    if !matches!(
-        app.as_str(),
-        "claude"
-            | "codex"
-            | "gemini"
-            | "grokbuild"
-            | "opencode"
-            | "openclaw"
-            | "hermes"
-            | "pi"
-            | "omp"
-    ) {
+    // Pi Switch supports only the Pi family.
+    if !matches!(app.as_str(), "pi" | "omp") {
         return Err(AppError::InvalidInput(format!(
-            "Invalid app type: must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', 'hermes', 'pi', or 'omp', got '{app}'"
+            "Invalid app type: must be 'pi' or 'omp', got '{app}'"
         )));
     }
 
@@ -195,21 +184,10 @@ fn parse_prompt_deeplink(
         .ok_or_else(|| AppError::InvalidInput("Missing 'app' parameter for prompt".to_string()))?
         .clone();
 
-    // Validate app type
-    if !matches!(
-        app.as_str(),
-        "claude"
-            | "codex"
-            | "gemini"
-            | "grokbuild"
-            | "opencode"
-            | "openclaw"
-            | "hermes"
-            | "pi"
-            | "omp"
-    ) {
+    // Pi Switch supports prompts for Pi and Oh My Pi only.
+    if !matches!(app.as_str(), "pi" | "omp") {
         return Err(AppError::InvalidInput(format!(
-            "Invalid app type: must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', 'hermes', 'pi', or 'omp', got '{app}'"
+            "Invalid app type: must be 'pi' or 'omp', got '{app}'"
         )));
     }
 
@@ -276,20 +254,9 @@ fn parse_mcp_deeplink(
     // Validate apps format
     for app in apps.split(',') {
         let trimmed = app.trim();
-        if !matches!(
-            trimmed,
-            "claude"
-                | "codex"
-                | "gemini"
-                | "grokbuild"
-                | "grok"
-                | "opencode"
-                | "openclaw"
-                | "hermes"
-                | "omp"
-        ) {
+        if trimmed != "omp" {
             return Err(AppError::InvalidInput(format!(
-                "Invalid app in 'apps': must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', 'hermes', or 'omp', got '{trimmed}'"
+                "Invalid app in 'apps': Pi Switch MCP imports support only 'omp', got '{trimmed}'"
             )));
         }
     }

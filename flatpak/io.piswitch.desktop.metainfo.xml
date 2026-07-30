@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.piswitch.desktop</id>
+  <name>Pi Switch</name>
+  <summary>Configuration manager for Pi and Oh My Pi</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>Pi Switch is a cross-platform desktop app for managing Pi and Oh My Pi provider configurations.</p>
+    <ul>
+      <li>Manage multiple provider configurations and endpoints</li>
+      <li>One-click switch and sync to client live configurations</li>
+      <li>Oh My Pi MCP servers plus Prompt and Skills management</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.piswitch.desktop.desktop</launchable>
+  <provides>
+    <binary>pi-switch</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/yelinos/cc-switch</url>
+  <url type="bugtracker">https://github.com/yelinos/cc-switch/issues</url>
+</component>

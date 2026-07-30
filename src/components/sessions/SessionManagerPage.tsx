@@ -60,7 +60,6 @@ import { SessionItem } from "./SessionItem";
 import { SessionMessageItem } from "./SessionMessageItem";
 import { SessionTocDialog, SessionTocSidebar } from "./SessionToc";
 import {
-  extractCodexPromptPreview,
   formatSessionMessagePreview,
   formatSessionTitle,
   formatTimestamp,
@@ -72,25 +71,14 @@ import {
   groupSessionsByProviderAndDirectory,
   type SessionDirectoryGroup,
   type SessionProviderGroup,
-  shouldHideCodexMessageFromToc,
 } from "./utils";
 
 const SESSION_LIST_VIEW_MODE_STORAGE_KEY =
-  "cc-switch.sessionManager.listViewMode";
+  "pi-switch.sessionManager.listViewMode";
 const SESSION_GROUP_EXPANSION_STORAGE_KEY =
-  "cc-switch.sessionManager.groupExpansionState";
+  "pi-switch.sessionManager.groupExpansionState";
 
-type ProviderFilter =
-  | "all"
-  | "codex"
-  | "grokbuild"
-  | "claude"
-  | "opencode"
-  | "openclaw"
-  | "gemini"
-  | "hermes"
-  | "pi"
-  | "omp";
+type ProviderFilter = "all" | "pi" | "omp";
 
 type SessionListViewMode = "flat" | "grouped";
 
@@ -362,28 +350,16 @@ export function SessionManagerPage({ appId }: { appId: string }) {
     });
   }, [sessions]);
 
-  const isCodexSession = selectedSession?.providerId === "codex";
-
-  // 提取用户消息用于目录
   const userMessagesToc = useMemo(() => {
     return messages
       .map((msg, index) => ({ msg, index }))
-      .filter(({ msg }) => {
-        if (msg.role.toLowerCase() !== "user") return false;
-        return !(isCodexSession && shouldHideCodexMessageFromToc(msg.content));
-      })
-      .map(({ msg, index }) => {
-        const previewContent = isCodexSession
-          ? extractCodexPromptPreview(msg.content)
-          : msg.content;
-
-        return {
-          index,
-          preview: formatSessionMessagePreview(previewContent),
-          ts: msg.ts,
-        };
-      });
-  }, [isCodexSession, messages]);
+      .filter(({ msg }) => msg.role.toLowerCase() === "user")
+      .map(({ msg, index }) => ({
+        index,
+        preview: formatSessionMessagePreview(msg.content),
+        ts: msg.ts,
+      }));
+  }, [messages]);
 
   const scrollToMessage = (index: number) => {
     virtualizer.scrollToIndex(index, { align: "center", behavior: "smooth" });
@@ -1068,66 +1044,6 @@ export function SessionManagerPage({ appId }: { appId: string }) {
                                 <span>
                                   {t("sessionManager.providerFilterAll")}
                                 </span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="codex">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="openai"
-                                  name="codex"
-                                  size={14}
-                                />
-                                <span>Codex</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="grokbuild">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="grok"
-                                  name="grokbuild"
-                                  size={14}
-                                />
-                                <span>Grok Build</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="claude">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="claude"
-                                  name="claude"
-                                  size={14}
-                                />
-                                <span>Claude Code</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="opencode">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="opencode"
-                                  name="opencode"
-                                  size={14}
-                                />
-                                <span>OpenCode</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="openclaw">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="openclaw"
-                                  name="openclaw"
-                                  size={14}
-                                />
-                                <span>OpenClaw</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="gemini">
-                              <div className="flex items-center gap-2">
-                                <ProviderIcon
-                                  icon="gemini"
-                                  name="gemini"
-                                  size={14}
-                                />
-                                <span>Gemini CLI</span>
                               </div>
                             </SelectItem>
                             <SelectItem value="pi">

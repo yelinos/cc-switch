@@ -56,21 +56,10 @@ const UnifiedMcpPanel = React.forwardRef<
   }, [serversMap]);
 
   const enabledCounts = useMemo(() => {
-    const counts = {
-      claude: 0,
-      "claude-desktop": 0,
-      codex: 0,
-      gemini: 0,
-      grokbuild: 0,
-      opencode: 0,
-      openclaw: 0,
-      hermes: 0,
-      pi: 0,
-      omp: 0,
-    };
+    const counts: Partial<Record<AppId, number>> = { omp: 0 };
     serverEntries.forEach(([_, server]) => {
       for (const app of MCP_APP_IDS) {
-        if (app !== "pi" && server.apps[app]) counts[app]++;
+        if (server.apps[app]) counts[app] = (counts[app] ?? 0) + 1;
       }
     });
     return counts;

@@ -13,25 +13,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-const CC_SWITCH_SQL_EXPORT_HEADER: &str = "-- CC Switch SQLite 导出";
+const PI_SWITCH_SQL_EXPORT_HEADER: &str = "-- Pi Switch SQLite export";
 
 /// Tables whose data rows are skipped when exporting for WebDAV sync.
-const SYNC_SKIP_TABLES: &[&str] = &[
-    "proxy_request_logs",
-    "stream_check_logs",
-    "provider_health",
-    "proxy_live_backup",
-    "usage_daily_rollups",
-];
-
-/// Tables whose local data is preserved (restored from local snapshot) during WebDAV import.
-/// Excludes ephemeral tables like provider_health that can safely rebuild at runtime.
-const SYNC_PRESERVE_TABLES: &[&str] = &[
-    "proxy_request_logs",
-    "stream_check_logs",
-    "proxy_live_backup",
-    "usage_daily_rollups",
-];
+/// Reachability history is device-local and is not uploaded to cloud sync.
+const SYNC_SKIP_TABLES: &[&str] = &["stream_check_logs"];
+const SYNC_PRESERVE_TABLES: &[&str] = &["stream_check_logs"];
 
 /// A database backup entry for the UI
 #[derive(Debug, serde::Serialize)]
@@ -97,7 +84,7 @@ impl Database {
         preserve_tables: &[&str],
     ) -> Result<String, AppError> {
         let sql_content = sql_raw.trim_start_matches('\u{feff}');
-        Self::validate_cc_switch_sql_export(sql_content)?;
+        Self::validate_pi_switch_sql_export(sql_content)?;
 
         // 导入前备份现有数据库
         let backup_path = self.backup_database_file()?;
@@ -163,16 +150,16 @@ impl Database {
         Ok(snapshot)
     }
 
-    fn validate_cc_switch_sql_export(sql: &str) -> Result<(), AppError> {
+    fn validate_pi_switch_sql_export(sql: &str) -> Result<(), AppError> {
         let trimmed = sql.trim_start();
-        if trimmed.starts_with(CC_SWITCH_SQL_EXPORT_HEADER) {
+        if trimmed.starts_with(PI_SWITCH_SQL_EXPORT_HEADER) {
             return Ok(());
         }
 
         Err(AppError::localized(
             "backup.sql.invalid_format",
-            "仅支持导入由 CC Switch 导出的 SQL 备份文件。",
-            "Only SQL backups exported by CC Switch are supported.",
+            "仅支持导入由 Pi Switch 导出的 SQL 备份文件。",
+            "Only SQL backups exported by Pi Switch are supported.",
         ))
     }
 
@@ -248,7 +235,7 @@ impl Database {
                         .max()
                 });
 
-                let interval_secs = u64::from(interval_hours) * 3600;
+                let interval_secs = interval_hours * 3600;
                 let needs_backup = match latest {
                     None => true,
                     Some(last_modified) => {
@@ -267,23 +254,13 @@ impl Database {
         }
 
         // Periodic maintenance is always enabled, regardless of auto-backup settings.
-        let mut reclaimed_rows = 0u64;
-        match self.cleanup_old_stream_check_logs(7) {
-            Ok(deleted) => {
-                reclaimed_rows += deleted;
-            }
+        let reclaimed_rows = match self.cleanup_old_stream_check_logs(7) {
+            Ok(deleted) => deleted,
             Err(e) => {
                 log::warn!("Periodic stream_check_logs cleanup failed: {e}");
+                0
             }
-        }
-        match self.rollup_and_prune(30) {
-            Ok(deleted) => {
-                reclaimed_rows += deleted;
-            }
-            Err(e) => {
-                log::warn!("Periodic rollup_and_prune failed: {e}");
-            }
-        }
+        };
         if reclaimed_rows > 0 {
             let conn = lock_conn!(self.conn);
             if let Err(e) = conn.execute_batch("PRAGMA incremental_vacuum;") {
@@ -296,7 +273,7 @@ impl Database {
 
     /// 生成一致性快照备份，返回备份文件路径（不存在主库时返回 None）
     pub(crate) fn backup_database_file(&self) -> Result<Option<PathBuf>, AppError> {
-        let db_path = get_app_config_dir().join("cc-switch.db");
+        let db_path = get_app_config_dir().join("pi-switch.db");
         if !db_path.exists() {
             return Ok(None);
         }
@@ -392,7 +369,7 @@ impl Database {
             .unwrap_or(0);
 
         output.push_str(&format!(
-            "-- CC Switch SQLite 导出\n-- 生成时间: {timestamp}\n-- user_version: {user_version}\n"
+            "-- Pi Switch SQLite export\n-- generated_at: {timestamp}\n-- user_version: {user_version}\n"
         ));
         output.push_str("PRAGMA foreign_keys=OFF;\n");
         output.push_str(&format!("PRAGMA user_version={user_version};\n"));
@@ -592,7 +569,6 @@ impl Database {
         // Step 3: Run schema migrations (backup may be from an older version)
         self.create_tables()?;
         self.apply_schema_migrations()?;
-        self.ensure_model_pricing_seeded()?;
 
         log::info!("Database restored from backup: {filename}, safety backup: {safety_id}");
         Ok(safety_id)
@@ -695,13 +671,13 @@ mod tests {
     use serial_test::serial;
 
     #[test]
-    fn sync_import_preserves_local_only_tables() -> Result<(), AppError> {
+    fn sync_import_preserves_local_stream_check_logs() -> Result<(), AppError> {
         let remote_db = Database::memory()?;
         {
             let conn = crate::database::lock_conn!(remote_db.conn);
             conn.execute(
                 "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+                 VALUES ('remote-provider', 'pi', 'Remote Provider', '{}', '{}')",
                 [],
             )?;
         }
@@ -712,149 +688,77 @@ mod tests {
             let conn = crate::database::lock_conn!(local_db.conn);
             conn.execute(
                 "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('local-provider', 'claude', 'Local Provider', '{}', '{}')",
-                [],
-            )?;
-            conn.execute(
-                "INSERT INTO proxy_request_logs (
-                    request_id, provider_id, app_type, model,
-                    input_tokens, output_tokens, total_cost_usd,
-                    latency_ms, status_code, created_at
-                ) VALUES ('req-1', 'local-provider', 'claude', 'claude-3', 100, 50, '0.01', 120, 200, 1000)",
-                [],
-            )?;
-            conn.execute(
-                "INSERT INTO usage_daily_rollups (
-                    date, app_type, provider_id, model, request_count, success_count,
-                    input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
-                    total_cost_usd, avg_latency_ms
-                ) VALUES ('2026-03-01', 'claude', 'local-provider', 'claude-3', 7, 7, 700, 350, 0, 0, '0.07', 120)",
+                 VALUES ('local-provider', 'pi', 'Local Provider', '{}', '{}')",
                 [],
             )?;
             conn.execute(
                 "INSERT INTO stream_check_logs (
                     provider_id, provider_name, app_type, status, success, message,
                     response_time_ms, http_status, model_used, retry_count, tested_at
-                ) VALUES ('local-provider', 'Local Provider', 'claude', 'operational', 1, 'ok', 42, 200, 'claude-3', 0, 1000)",
+                ) VALUES ('local-provider', 'Local Provider', 'pi', 'operational', 1, 'ok', 42, 200, '', 0, 1000)",
                 [],
             )?;
         }
 
         local_db.import_sql_string_for_sync(&remote_sql)?;
-
-        let remote_provider_exists: i64 = {
-            let conn = crate::database::lock_conn!(local_db.conn);
-            conn.query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'remote-provider' AND app_type = 'claude'",
-                [],
-                |row| row.get(0),
-            )?
-        };
-        assert_eq!(
-            remote_provider_exists, 1,
-            "remote config should be imported"
-        );
-
-        let (request_logs, rollups, stream_logs): (i64, i64, i64) = {
-            let conn = crate::database::lock_conn!(local_db.conn);
-            let request_logs =
-                conn.query_row("SELECT COUNT(*) FROM proxy_request_logs", [], |row| {
-                    row.get(0)
-                })?;
-            let rollups =
-                conn.query_row("SELECT COUNT(*) FROM usage_daily_rollups", [], |row| {
-                    row.get(0)
-                })?;
-            let stream_logs =
-                conn.query_row("SELECT COUNT(*) FROM stream_check_logs", [], |row| {
-                    row.get(0)
-                })?;
-            (request_logs, rollups, stream_logs)
-        };
-        assert_eq!(request_logs, 1, "local request logs should be preserved");
-        assert_eq!(rollups, 1, "local rollups should be preserved");
-        assert_eq!(
-            stream_logs, 1,
-            "local stream check logs should be preserved"
-        );
-
+        let conn = crate::database::lock_conn!(local_db.conn);
+        let remote_provider: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM providers WHERE id='remote-provider' AND app_type='pi'",
+            [],
+            |row| row.get(0),
+        )?;
+        let local_provider: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM providers WHERE id='local-provider' AND app_type='pi'",
+            [],
+            |row| row.get(0),
+        )?;
+        let stream_logs: i64 =
+            conn.query_row("SELECT COUNT(*) FROM stream_check_logs", [], |row| {
+                row.get(0)
+            })?;
+        assert_eq!(remote_provider, 1);
+        assert_eq!(local_provider, 0);
+        assert_eq!(stream_logs, 1);
         Ok(())
     }
 
     #[test]
     #[serial]
-    fn periodic_maintenance_runs_even_when_auto_backup_disabled() -> Result<(), AppError> {
-        let old_test_home = std::env::var_os("CC_SWITCH_TEST_HOME");
-        let test_home =
-            std::env::temp_dir().join("cc-switch-periodic-maintenance-backup-disabled-test");
-        let _ = std::fs::remove_dir_all(&test_home);
-        std::fs::create_dir_all(&test_home).expect("create test home");
-        std::env::set_var("CC_SWITCH_TEST_HOME", &test_home);
-
-        let settings = AppSettings {
+    fn periodic_maintenance_runs_when_auto_backup_is_disabled() -> Result<(), AppError> {
+        let old_home = std::env::var_os("PI_SWITCH_TEST_HOME");
+        let home = std::env::temp_dir().join("pi-switch-periodic-maintenance-test");
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).expect("create test home");
+        std::env::set_var("PI_SWITCH_TEST_HOME", &home);
+        update_settings(AppSettings {
             backup_interval_hours: Some(0),
             ..AppSettings::default()
-        };
-        update_settings(settings).expect("disable auto backup");
+        })?;
 
         let db = Database::memory()?;
-        let now = chrono::Utc::now().timestamp();
-        let old_ts = now - 40 * 86400;
-        let old_stream_ts = now - 8 * 86400;
-
+        let old_ts = chrono::Utc::now().timestamp() - 8 * 86400;
         {
             let conn = crate::database::lock_conn!(db.conn);
-            conn.execute(
-                "INSERT INTO proxy_request_logs (
-                    request_id, provider_id, app_type, model,
-                    input_tokens, output_tokens, total_cost_usd,
-                    latency_ms, status_code, created_at
-                ) VALUES ('old-req', 'p1', 'claude', 'claude-3', 100, 50, '0.01', 100, 200, ?1)",
-                [old_ts],
-            )?;
             conn.execute(
                 "INSERT INTO stream_check_logs (
                     provider_id, provider_name, app_type, status, success, message,
                     response_time_ms, http_status, model_used, retry_count, tested_at
-                ) VALUES ('p1', 'Provider 1', 'claude', 'operational', 1, 'ok', 42, 200, 'claude-3', 0, ?1)",
-                [old_stream_ts],
+                ) VALUES ('p1', 'Provider 1', 'omp', 'operational', 1, 'ok', 42, 200, '', 0, ?1)",
+                [old_ts],
             )?;
         }
-
         db.periodic_backup_if_needed()?;
+        let conn = crate::database::lock_conn!(db.conn);
+        let remaining: i64 =
+            conn.query_row("SELECT COUNT(*) FROM stream_check_logs", [], |row| {
+                row.get(0)
+            })?;
+        assert_eq!(remaining, 0);
 
-        let (remaining_request_logs, stream_logs, rollups): (i64, i64, i64) = {
-            let conn = crate::database::lock_conn!(db.conn);
-            let remaining_request_logs =
-                conn.query_row("SELECT COUNT(*) FROM proxy_request_logs", [], |row| {
-                    row.get(0)
-                })?;
-            let stream_logs =
-                conn.query_row("SELECT COUNT(*) FROM stream_check_logs", [], |row| {
-                    row.get(0)
-                })?;
-            let rollups =
-                conn.query_row("SELECT COUNT(*) FROM usage_daily_rollups", [], |row| {
-                    row.get(0)
-                })?;
-            (remaining_request_logs, stream_logs, rollups)
-        };
-
-        assert_eq!(
-            remaining_request_logs, 0,
-            "old request logs should still be pruned when auto backup is disabled"
-        );
-        assert_eq!(
-            stream_logs, 0,
-            "old stream check logs should still be pruned when auto backup is disabled"
-        );
-        assert_eq!(rollups, 1, "old request logs should be rolled up");
-
-        match old_test_home {
-            Some(value) => std::env::set_var("CC_SWITCH_TEST_HOME", value),
-            None => std::env::remove_var("CC_SWITCH_TEST_HOME"),
+        match old_home {
+            Some(value) => std::env::set_var("PI_SWITCH_TEST_HOME", value),
+            None => std::env::remove_var("PI_SWITCH_TEST_HOME"),
         }
-
         Ok(())
     }
 }

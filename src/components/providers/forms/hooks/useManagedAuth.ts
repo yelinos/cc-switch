@@ -10,10 +10,7 @@ import type {
 
 type PollingState = "idle" | "polling" | "success" | "error";
 
-export function useManagedAuth(
-  authProvider: ManagedAuthProvider,
-  githubDomain?: string,
-) {
+export function useManagedAuth(authProvider: ManagedAuthProvider) {
   const queryClient = useQueryClient();
   const queryKey = ["managed-auth-status", authProvider];
 
@@ -55,7 +52,7 @@ export function useManagedAuth(
   }, [stopPolling]);
 
   const startLoginMutation = useMutation({
-    mutationFn: () => authApi.authStartLogin(authProvider, githubDomain),
+    mutationFn: () => authApi.authStartLogin(authProvider),
     onSuccess: async (response) => {
       setDeviceCode(response);
       setPollingState("polling");
@@ -73,8 +70,7 @@ export function useManagedAuth(
         console.debug("[ManagedAuth] Failed to open browser:", e);
       }
 
-      // Add a small buffer on top of GitHub's suggested interval to avoid
-      // hitting slow_down responses too aggressively during device polling.
+      // Add a small buffer to avoid slow_down responses during device polling.
       const interval = Math.max((response.interval || 5) + 3, 8) * 1000;
       const expiresAt = Date.now() + response.expires_in * 1000;
 
@@ -90,7 +86,6 @@ export function useManagedAuth(
           const newAccount = await authApi.authPollForAccount(
             authProvider,
             response.device_code,
-            githubDomain,
           );
           if (newAccount) {
             stopPolling();
