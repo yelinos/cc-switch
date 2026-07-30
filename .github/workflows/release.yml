@@ -53,8 +53,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: 10.34.5
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
