@@ -10,33 +10,84 @@ $expectedProductName = 'Pi Switch'
 $expectedManufacturer = 'Pi Switch Contributors'
 $expectedUpgradeCode = '001b8e88-04ee-58e3-83f0-470563e2dffc'
 $resolvedPath = (Resolve-Path -LiteralPath $Path).Path
+$invokeMethod = [System.Reflection.BindingFlags]::InvokeMethod
+$getProperty = [System.Reflection.BindingFlags]::GetProperty
 
 $installer = New-Object -ComObject WindowsInstaller.Installer
-$database = $installer.OpenDatabase($resolvedPath, 0)
+$database = $installer.GetType().InvokeMember(
+  'OpenDatabase',
+  $invokeMethod,
+  $null,
+  $installer,
+  @($resolvedPath, 0)
+)
+if ($null -eq $database) {
+  throw "Failed to open MSI database: $resolvedPath"
+}
 
 function Get-MsiProperty {
   param(
     [Parameter(Mandatory = $true)]
     $Database,
     [Parameter(Mandatory = $true)]
-    [string]$Name
+    [string]$Name,
+    [Parameter(Mandatory = $true)]
+    [System.Reflection.BindingFlags]$InvokeMethod,
+    [Parameter(Mandatory = $true)]
+    [System.Reflection.BindingFlags]$GetProperty
   )
 
   $escapedName = $Name.Replace("'", "''")
-  $view = $Database.OpenView(
-    "SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = '$escapedName'"
+  $query = "SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = '$escapedName'"
+  $view = $Database.GetType().InvokeMember(
+    'OpenView',
+    $InvokeMethod,
+    $null,
+    $Database,
+    @($query)
   )
-  $view.Execute()
-  $record = $view.Fetch()
+  if ($null -eq $view) {
+    throw "Failed to open MSI Property view for '$Name'"
+  }
+  $view.GetType().InvokeMember(
+    'Execute',
+    $InvokeMethod,
+    $null,
+    $view,
+    $null
+  ) | Out-Null
+  $record = $view.GetType().InvokeMember(
+    'Fetch',
+    $InvokeMethod,
+    $null,
+    $view,
+    $null
+  )
   if ($null -eq $record) {
     throw "MSI property '$Name' was not found"
   }
-  return $record.StringData(1)
+  $value = $record.GetType().InvokeMember(
+    'StringData',
+    $GetProperty,
+    $null,
+    $record,
+    @(1)
+  )
+  if ([string]::IsNullOrWhiteSpace([string]$value)) {
+    throw "MSI property '$Name' is empty"
+  }
+  Write-Host "MSI property $Name=$value"
+  return [string]$value
 }
 
-$productName = Get-MsiProperty -Database $database -Name 'ProductName'
-$manufacturer = Get-MsiProperty -Database $database -Name 'Manufacturer'
-$upgradeCode = Get-MsiProperty -Database $database -Name 'UpgradeCode'
+$readArgs = @{
+  Database = $database
+  InvokeMethod = $invokeMethod
+  GetProperty = $getProperty
+}
+$productName = Get-MsiProperty @readArgs -Name 'ProductName'
+$manufacturer = Get-MsiProperty @readArgs -Name 'Manufacturer'
+$upgradeCode = Get-MsiProperty @readArgs -Name 'UpgradeCode'
 $normalizedUpgradeCode = $upgradeCode.Trim('{}').ToLowerInvariant()
 
 if ($productName -ne $expectedProductName) {
