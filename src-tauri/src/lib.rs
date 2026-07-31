@@ -603,7 +603,8 @@ pub fn run() {
                 log::info!("✓ OpenAI Codex OAuth initialized");
             }
 
-            // Backups and Pi-family session usage are maintained in the background.
+            // Backups are maintained in the background. Pi-family usage is
+            // scanned on demand so conversation logs never need to be copied.
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
@@ -774,6 +775,7 @@ pub fn run() {
             commands::get_stream_check_config,
             commands::save_stream_check_config,
             commands::list_sessions,
+            commands::get_local_usage_dashboard,
             commands::get_session_messages,
             commands::delete_session,
             commands::delete_sessions,

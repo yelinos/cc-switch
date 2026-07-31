@@ -1,12 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UsageResult, UsageTemplateType } from "@/types";
+import type {
+  LocalUsageDashboardData,
+  LocalUsageQuery,
+} from "@/types/localUsage";
 import type { AppId } from "./types";
 
-/**
- * Provider-defined quota queries. Pi Switch 0.1 does not collect aggregate
- * request or cost analytics.
- */
+/** Local session analytics plus provider-defined quota queries. */
 export const usageApi = {
+  getLocalDashboard: async (
+    query: LocalUsageQuery,
+  ): Promise<LocalUsageDashboardData> => {
+    return invoke("get_local_usage_dashboard", { query });
+  },
+
   query: async (providerId: string, appId: AppId): Promise<UsageResult> => {
     return invoke("queryProviderUsage", { providerId, app: appId });
   },

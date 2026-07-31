@@ -11,6 +11,15 @@ pub async fn list_sessions() -> Result<Vec<session_manager::SessionMeta>, String
 }
 
 #[tauri::command]
+pub async fn get_local_usage_dashboard(
+    query: session_manager::usage::LocalUsageQuery,
+) -> Result<session_manager::usage::LocalUsageDashboard, String> {
+    tauri::async_runtime::spawn_blocking(move || session_manager::usage::get_dashboard(&query))
+        .await
+        .map_err(|e| format!("Failed to scan local usage: {e}"))?
+}
+
+#[tauri::command]
 pub async fn get_session_messages(
     providerId: String,
     sourcePath: String,

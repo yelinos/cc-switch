@@ -1,5 +1,6 @@
 pub mod providers;
 pub mod terminal;
+pub mod usage;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

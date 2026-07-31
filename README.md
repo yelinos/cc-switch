@@ -14,11 +14,13 @@ React, TypeScript, Rust, and SQLite.
 - Manage prompts, skills, profiles, and session history
 - Manage MCP servers for Oh My Pi
 - Run provider-defined quota checks
+- View separate Pi and Oh My Pi token usage from local session logs
 - Import/export, local backups, and optional WebDAV or S3 sync
 - English and Simplified Chinese interface
 
-Pi Switch 0.1 does not run a local proxy and does not collect aggregate request,
-token, or cost analytics.
+Pi Switch 0.1 does not run a local proxy. Usage statistics are read on demand
+from native Pi and Oh My Pi session logs; conversation content is not copied
+into the Pi Switch database.
 
 ## Data safety
 

@@ -1383,6 +1383,13 @@
   "usage": {
     "title": "使用统计",
     "subtitle": "查看 AI 模型的使用情况和成本统计",
+    "localSubtitle": "分别查看 Pi 与 Oh My Pi 本地会话日志中的 Token 使用情况",
+    "localLoadFailed": "读取本地用量失败",
+    "noLocalSessions": "未在 {{app}} 会话目录中找到可统计的日志",
+    "partialCostHint": "部分记录没有成本数据，当前金额仅为日志中已记录部分",
+    "allTime": "全部时间",
+    "success": "成功",
+    "failed": "失败",
     "today": "24小时",
     "last7days": "7天",
     "last30days": "30天",

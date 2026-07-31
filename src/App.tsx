@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  BarChart3,
   Book,
   Download,
   FolderArchive,
@@ -56,6 +57,7 @@ import UnifiedSkillsPanel, {
   type UnifiedSkillsPanelHandle,
 } from "@/components/skills/UnifiedSkillsPanel";
 import { SessionManagerPage } from "@/components/sessions/SessionManagerPage";
+import { LocalUsageDashboard } from "@/components/usage/LocalUsageDashboard";
 import { DeepLinkImportDialog } from "@/components/DeepLinkImportDialog";
 import { FirstRunNoticeDialog } from "@/components/FirstRunNoticeDialog";
 import { McpIcon } from "@/components/BrandIcons";
@@ -73,6 +75,7 @@ type View =
   | "skills"
   | "skillsDiscovery"
   | "mcp"
+  | "usage"
   | "sessions";
 
 const VALID_VIEWS: View[] = [
@@ -82,6 +85,7 @@ const VALID_VIEWS: View[] = [
   "skills",
   "skillsDiscovery",
   "mcp",
+  "usage",
   "sessions",
 ];
 
@@ -297,6 +301,8 @@ function App() {
         );
       case "sessions":
         return <SessionManagerPage key={activeApp} appId={activeApp} />;
+      case "usage":
+        return <LocalUsageDashboard initialApp={activeApp} />;
       default:
         return (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6">
@@ -428,6 +434,7 @@ function App() {
                     currentView === "skillsDiscovery") &&
                     t("skills.title")}
                   {currentView === "mcp" && t("mcp.unifiedPanel.title")}
+                  {currentView === "usage" && t("usage.title")}
                   {currentView === "sessions" && t("sessionManager.title")}
                 </h1>
               </>
@@ -573,6 +580,15 @@ function App() {
                     title={t("prompts.manage")}
                   >
                     <Book className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCurrentView("usage")}
+                    className="h-8 w-8 px-2 text-muted-foreground hover:text-foreground"
+                    title={t("usage.title")}
+                  >
+                    <BarChart3 className="h-4 w-4" />
                   </Button>
                   <Button
                     variant="ghost"

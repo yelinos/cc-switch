@@ -14,10 +14,12 @@ TypeScript、Rust 和 SQLite 构建。
 - 管理 Prompts、Skills、Profiles 和会话历史
 - 管理 Oh My Pi 的 MCP Server
 - 执行 Provider 自定义的额度查询脚本
+- 从本地会话日志分别查看 Pi 与 Oh My Pi 的 Token 使用统计
 - 配置导入导出、本地备份及可选的 WebDAV/S3 同步
 - 简体中文和英文界面
 
-Pi Switch 0.1 不运行本地代理，也不采集聚合请求量、Token 或成本统计。
+Pi Switch 0.1 不运行本地代理。使用统计会按需读取 Pi 与 Oh My Pi 的原生
+会话日志，对话正文不会复制到 Pi Switch 数据库。
 
 ## 数据安全
 
